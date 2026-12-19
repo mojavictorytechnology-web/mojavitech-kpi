@@ -1,0 +1,2538 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard & Laporan KPI Perusahaan (Google Auth & Firebase)</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Chart.js CDN -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- Lucide Icons CDN -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- Google Identity Services (Login Google & OAuth Gmail Scope) -->
+    <script src="https://accounts.google.com/gsi/client" async defer></script>
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        brand: {
+                            indigo: '#4F46E5',
+                            violet: '#5B21B6',
+                            purple: '#9333EA',
+                            magenta: '#C026D3',
+                            fuchsia: '#D946EF',
+                            bg: '#F8F7FC',
+                            border: '#E9E5F5',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        body {
+            background-color: #F8F7FC;
+            color: #1E1B4B;
+            font-family: 'Inter', sans-serif;
+        }
+        .bg-brand-gradient {
+            background: linear-gradient(135deg, #4F46E5 0%, #5B21B6 40%, #9333EA 70%, #C026D3 100%);
+        }
+        .bg-brand-gradient-hover:hover {
+            background: linear-gradient(135deg, #4338CA 0%, #4C1D95 40%, #7E22CE 70%, #A21CAF 100%);
+        }
+        .text-brand-gradient {
+            background: linear-gradient(135deg, #4F46E5 0%, #9333EA 50%, #D946EF 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #F8F7FC;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #D8B4FE;
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #A855F7;
+        }
+        .a4-paper {
+            background: white;
+            width: 100%;
+            max-width: 210mm;
+            min-height: 297mm;
+            margin: 0 auto;
+            box-shadow: 0 10px 30px -5px rgba(91, 33, 182, 0.12), 0 4px 12px -4px rgba(192, 38, 211, 0.08);
+            border: 1px solid #E9E5F5;
+        }
+        @media print {
+            body {
+                background: #FFFFFF !important;
+                margin: 0 !important;
+                padding: 0 !important;
+                -webkit-print-color-adjust: exact !important;
+                print-color-adjust: exact !important;
+            }
+            .no-print {
+                display: none !important;
+            }
+            .main-content-wrapper {
+                margin-left: 0 !important;
+                padding: 0 !important;
+            }
+            .a4-paper {
+                box-shadow: none !important;
+                border: none !important;
+                max-width: 100% !important;
+                width: 100% !important;
+                margin: 0 !important;
+                padding: 12mm 15mm !important;
+            }
+            #view-dashboard, #view-kpi, #view-settings, #view-logs, #view-admin, #auth-screen, #legal-modal {
+                display: none !important;
+            }
+            #view-print {
+                display: block !important;
+            }
+            @page {
+                size: A4 portrait;
+                margin: 0;
+            }
+        }
+    </style>
+</head>
+<body class="antialiased overflow-x-hidden">
+
+    <!-- Toast Notification Container -->
+    <div id="toast-container" class="no-print fixed top-4 right-4 z-[150] flex flex-col gap-2 max-w-sm w-full pointer-events-none"></div>
+
+    <!-- ==========================================
+         AUTHENTICATION SCREEN (GOOGLE ONLY)
+         ========================================== -->
+    <div id="auth-screen" class="no-print min-h-screen w-full flex items-center justify-center p-4 sm:p-6 bg-brand-bg relative overflow-hidden">
+        <div class="absolute -top-24 -left-24 w-96 h-96 rounded-full bg-indigo-400/20 blur-3xl pointer-events-none"></div>
+        <div class="absolute -bottom-24 -right-24 w-96 h-96 rounded-full bg-fuchsia-400/20 blur-3xl pointer-events-none"></div>
+
+        <div class="relative z-10 w-full max-w-4xl bg-white rounded-3xl shadow-2xl shadow-purple-900/10 border border-brand-border overflow-hidden grid grid-cols-1 lg:grid-cols-12">
+            <div class="lg:col-span-5 bg-brand-gradient p-8 text-white flex flex-col justify-between relative overflow-hidden">
+                <div class="absolute -right-12 -bottom-12 w-56 h-56 rounded-full bg-white/10 blur-2xl pointer-events-none"></div>
+                <div class="relative z-10">
+                    <div id="auth-logo-container" class="w-16 h-16 rounded-2xl bg-white p-2 shadow-lg mb-6 flex items-center justify-center overflow-hidden"></div>
+                    <h1 id="auth-company-name" class="text-2xl font-extrabold tracking-tight leading-snug">PT. Maju Jaya Nusantara</h1>
+                    <p class="text-purple-100 text-xs font-medium mt-1">KPI Management System</p>
+                    <p class="text-purple-100/90 text-sm mt-5 leading-relaxed">
+                        Login dan pendaftaran wajib menggunakan akun Google. Setiap akun Google otomatis mendapatkan database terpisah di Firebase Firestore.
+                    </p>
+                </div>
+
+                <div class="relative z-10 mt-8 pt-6 border-t border-white/20 text-xs text-purple-100 space-y-2">
+                    <div class="flex items-center gap-2">
+                        <i data-lucide="database" class="w-4 h-4 text-emerald-300"></i>
+                        <span id="auth-db-mode-label">Memeriksa status Firebase...</span>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <i data-lucide="shield-check" class="w-4 h-4 text-fuchsia-200"></i>
+                        <span>Google OAuth Only + Admin 2FA & Gmail Inspector</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="lg:col-span-7 p-6 sm:p-10 flex flex-col justify-center space-y-6">
+                <div>
+                    <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-purple-100 text-brand-violet text-[11px] font-bold uppercase tracking-wider mb-3">
+                        <i data-lucide="lock" class="w-3.5 h-3.5"></i> Google Sign-In Required
+                    </span>
+                    <h2 class="text-2xl font-extrabold text-slate-900">Masuk / Daftar dengan Google</h2>
+                    <p class="text-xs text-slate-500 mt-1">
+                        Metode login email/password dinonaktifkan. Akun baru otomatis terdaftar saat pertama kali login Google.
+                    </p>
+                </div>
+
+                <div class="p-5 rounded-2xl bg-brand-bg border border-brand-border space-y-4">
+                    <div id="google-signin-button-wrap" class="flex justify-center min-h-[44px]"></div>
+
+                    <button type="button" onclick="triggerGoogleOAuthLogin()" class="w-full py-3 rounded-xl bg-brand-gradient bg-brand-gradient-hover text-white text-sm font-bold shadow-lg shadow-purple-500/25 transition-all active:scale-[0.98] flex items-center justify-center gap-2.5">
+                        <i data-lucide="chrome" class="w-4 h-4"></i>
+                        <span>Lanjutkan dengan Akun Google</span>
+                    </button>
+                </div>
+
+                <div class="rounded-2xl border border-amber-200 bg-amber-50/70 p-4 text-xs text-amber-900 space-y-1">
+                    <p class="font-bold flex items-center gap-1.5">
+                        <i data-lucide="info" class="w-4 h-4 text-amber-700"></i>
+                        Catatan Konfigurasi Google Cloud & Gmail Scope
+                    </p>
+                    <p class="text-[11px] leading-relaxed text-amber-800">
+                        Isi <code class="font-mono font-bold">GOOGLE_CLIENT_ID</code> pada skrip dan aktifkan Gmail API + scope <code class="font-mono">gmail.readonly</code> di Google Cloud Console. Akses perpesanan Gmail pengguna hanya dapat diambil setelah pemilik akun menyetujui izin OAuth Google.
+                    </p>
+                </div>
+
+                <!-- Link Legal Gabungan di Auth Screen -->
+                <div class="pt-2 border-t border-brand-border flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-xs text-slate-500">
+                    <a href="#privacy-policy" onclick="openLegalModal('privacy', event)" class="font-semibold text-brand-indigo hover:text-brand-magenta underline underline-offset-2">
+                        Privacy Policy
+                    </a>
+                    <span>•</span>
+                    <a href="#terms-of-service" onclick="openLegalModal('terms', event)" class="font-semibold text-brand-indigo hover:text-brand-magenta underline underline-offset-2">
+                        Terms of Service
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==========================================
+         MAIN APPLICATION WRAPPER
+         ========================================== -->
+    <div id="app-wrapper" class="hidden">
+        <div id="sidebar-overlay" onclick="toggleMobileSidebar()" class="no-print fixed inset-0 bg-indigo-950/40 backdrop-blur-sm z-40 hidden lg:hidden"></div>
+
+        <div class="flex min-h-screen">
+            <aside id="sidebar" class="no-print fixed inset-y-0 left-0 z-50 w-72 bg-white border-r border-brand-border transform -translate-x-full lg:translate-x-0 transition-transform duration-300 ease-in-out flex flex-col">
+                <div class="h-20 px-6 flex items-center gap-3 border-b border-brand-border">
+                    <div id="sidebar-logo-container" class="w-11 h-11 rounded-xl bg-brand-bg border border-brand-border flex items-center justify-center overflow-hidden flex-shrink-0 p-1 shadow-sm"></div>
+                    <div class="min-w-0 flex-1">
+                        <h1 id="sidebar-company-name" class="font-bold text-slate-900 text-sm truncate leading-tight">PT. Maju Jaya Nusantara</h1>
+                        <p id="sidebar-account-db" class="text-[11px] font-medium text-brand-purple truncate">DB: -</p>
+                    </div>
+                    <button onclick="toggleMobileSidebar()" class="lg:hidden p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100">
+                        <i data-lucide="x" class="w-5 h-5"></i>
+                    </button>
+                </div>
+
+                <nav class="flex-1 p-4 space-y-1.5 overflow-y-auto">
+                    <p class="px-3 text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-2 mt-2">Menu Utama</p>
+                    
+                    <button onclick="switchTab('dashboard')" data-tab="dashboard" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium transition-all duration-200">
+                        <i data-lucide="layout-dashboard" class="w-5 h-5"></i>
+                        <span>Dashboard</span>
+                    </button>
+
+                    <button onclick="switchTab('kpi')" data-tab="kpi" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium transition-all duration-200">
+                        <i data-lucide="target" class="w-5 h-5"></i>
+                        <span>Manajemen KPI</span>
+                        <span id="sidebar-kpi-badge" class="ml-auto text-xs font-semibold px-2 py-0.5 rounded-full bg-purple-100 text-brand-violet">0</span>
+                    </button>
+
+                    <button onclick="switchTab('print')" data-tab="print" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium transition-all duration-200">
+                        <i data-lucide="printer" class="w-5 h-5"></i>
+                        <span>Cetak Laporan</span>
+                    </button>
+
+                    <p class="px-3 text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-2 mt-6">Konfigurasi & Akun</p>
+
+                    <button onclick="switchTab('settings')" data-tab="settings" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium transition-all duration-200">
+                        <i data-lucide="image-plus" class="w-5 h-5"></i>
+                        <span>Pengaturan & Logo</span>
+                    </button>
+
+                    <div id="admin-only-menu" class="hidden space-y-1.5 pt-2">
+                        <p class="px-3 text-[11px] font-bold text-brand-violet uppercase tracking-wider mb-1">Khusus Administrator</p>
+                        <button onclick="switchTab('logs')" data-tab="logs" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium text-slate-600 hover:bg-purple-50 hover:text-brand-violet transition-all duration-200">
+                            <i data-lucide="shield-alert" class="w-5 h-5"></i>
+                            <span>Log Aktivitas & Login</span>
+                            <span id="sidebar-log-badge" class="ml-auto text-xs font-semibold px-2 py-0.5 rounded-full bg-indigo-100 text-brand-indigo">0</span>
+                        </button>
+
+                        <button onclick="switchTab('admin')" data-tab="admin" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium text-slate-600 hover:bg-purple-50 hover:text-brand-violet transition-all duration-200">
+                            <i data-lucide="database" class="w-5 h-5"></i>
+                            <span>Panel Admin (Semua Data)</span>
+                        </button>
+                    </div>
+
+                    <p class="px-3 text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-2 mt-6">Dokumen Legal</p>
+                    <a href="#privacy-policy" onclick="openLegalModal('privacy', event)" class="w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-xs font-medium text-slate-600 hover:bg-purple-50 hover:text-brand-violet transition-all">
+                        <i data-lucide="file-shield" class="w-4 h-4"></i>
+                        <span>Privacy Policy</span>
+                    </a>
+                    <a href="#terms-of-service" onclick="openLegalModal('terms', event)" class="w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-xs font-medium text-slate-600 hover:bg-purple-50 hover:text-brand-violet transition-all">
+                        <i data-lucide="scroll-text" class="w-4 h-4"></i>
+                        <span>Terms of Service</span>
+                    </a>
+                </nav>
+
+                <div class="p-4 border-t border-brand-border space-y-3">
+                    <div class="flex items-center gap-3 p-2.5 rounded-2xl bg-brand-bg border border-brand-border">
+                        <div class="w-9 h-9 rounded-xl bg-brand-gradient text-white flex items-center justify-center font-bold text-sm flex-shrink-0 overflow-hidden" id="user-avatar-wrap">
+                            <span id="user-avatar-initial">G</span>
+                        </div>
+                        <div class="min-w-0 flex-1">
+                            <div class="flex items-center gap-1.5">
+                                <p id="user-display-name" class="text-xs font-bold text-slate-800 truncate">Pengguna</p>
+                                <span id="user-role-badge" class="hidden px-1.5 py-0.5 rounded bg-purple-100 text-brand-violet text-[9px] font-extrabold uppercase">Admin</span>
+                            </div>
+                            <p id="user-display-email" class="text-[11px] text-slate-500 truncate">-</p>
+                        </div>
+                        <button onclick="handleLogout()" title="Keluar (Logout)" class="p-2 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors">
+                            <i data-lucide="log-out" class="w-4 h-4"></i>
+                        </button>
+                    </div>
+
+                    <div class="bg-gradient-to-br from-indigo-50 via-purple-50 to-fuchsia-50 border border-purple-100 rounded-2xl p-3.5">
+                        <div class="flex items-center justify-between gap-2 mb-1">
+                            <div class="flex items-center gap-2">
+                                <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                                <span class="text-[11px] font-semibold text-slate-700">Periode Aktif</span>
+                            </div>
+                            <span id="cloud-sync-pill" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white text-slate-500 border border-brand-border">Lokal</span>
+                        </div>
+                        <p id="sidebar-period" class="text-xs font-bold text-brand-violet">Q4 2026 / Desember 2026</p>
+                    </div>
+                </div>
+            </aside>
+
+            <div class="main-content-wrapper flex-1 lg:ml-72 flex flex-col min-h-screen w-full">
+                <header class="no-print sticky top-0 z-30 h-20 bg-white/85 backdrop-blur-md border-b border-brand-border px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4">
+                    <div class="flex items-center gap-3 min-w-0">
+                        <button onclick="toggleMobileSidebar()" class="lg:hidden p-2 rounded-xl border border-brand-border bg-white text-slate-600 hover:text-brand-indigo hover:border-purple-300 transition-colors">
+                            <i data-lucide="menu" class="w-5 h-5"></i>
+                        </button>
+                        <div id="header-logo-container" class="hidden sm:flex w-9 h-9 rounded-lg bg-brand-bg border border-brand-border items-center justify-center overflow-hidden p-0.5 flex-shrink-0"></div>
+                        <div class="min-w-0">
+                            <h2 id="page-title" class="text-lg sm:text-xl font-bold text-slate-900 truncate">Dashboard KPI</h2>
+                            <p id="page-subtitle" class="text-xs text-slate-500 hidden sm:block truncate">Ringkasan performa perusahaan & pencapaian target strategis</p>
+                        </div>
+                    </div>
+
+                    <div class="flex items-center gap-2 sm:gap-3 flex-shrink-0">
+                        <button onclick="syncFromCloud(true)" title="Sinkronkan Data dengan Firebase" class="flex items-center gap-1.5 px-3 py-2 rounded-xl border border-brand-border bg-white text-slate-700 hover:border-purple-300 hover:text-brand-violet text-xs font-semibold transition-all">
+                            <i data-lucide="refresh-cw" class="w-4 h-4"></i>
+                            <span class="hidden sm:inline">Sinkron Firebase</span>
+                        </button>
+                        <button onclick="openKpiModal()" class="flex items-center gap-2 px-3.5 sm:px-4 py-2.5 rounded-xl bg-brand-gradient bg-brand-gradient-hover text-white text-xs sm:text-sm font-semibold shadow-md shadow-purple-500/20 transition-all active:scale-95">
+                            <i data-lucide="plus" class="w-4 h-4"></i>
+                            <span class="hidden sm:inline">Tambah KPI</span>
+                        </button>
+                    </div>
+                </header>
+
+                <main class="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto">
+                    <!-- 1. DASHBOARD -->
+                    <section id="view-dashboard" class="space-y-6">
+                        <div class="relative overflow-hidden rounded-3xl bg-brand-gradient p-6 sm:p-8 text-white shadow-xl shadow-purple-900/15">
+                            <div class="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-4">
+                                <div>
+                                    <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 backdrop-blur-sm text-xs font-medium mb-3">
+                                        <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+                                        <span id="banner-period">Periode: Q4 2026 / Desember 2026</span>
+                                    </div>
+                                    <h3 id="banner-company" class="text-2xl sm:text-3xl font-extrabold tracking-tight">PT. Maju Jaya Nusantara</h3>
+                                    <p class="text-purple-100 text-sm mt-1 max-w-xl">Pantau indikator kinerja utama secara real-time, evaluasi pencapaian setiap divisi, dan cetak laporan profesional dalam satu klik.</p>
+                                </div>
+                                <button onclick="switchTab('print')" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white text-brand-violet hover:bg-purple-50 text-sm font-bold shadow-sm transition-all self-start md:self-auto">
+                                    <i data-lucide="file-text" class="w-4 h-4"></i>
+                                    <span>Pratinjau Laporan</span>
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 sm:gap-5">
+                            <div class="bg-white rounded-2xl p-5 border border-brand-border shadow-sm flex items-start justify-between">
+                                <div>
+                                    <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Total KPI</p>
+                                    <h4 id="stat-total" class="text-3xl font-extrabold text-slate-900 mt-2">0</h4>
+                                    <p class="text-xs text-slate-500 mt-1.5">Indikator aktif terdaftar</p>
+                                </div>
+                                <div class="w-12 h-12 rounded-2xl bg-indigo-50 text-brand-indigo flex items-center justify-center flex-shrink-0">
+                                    <i data-lucide="layers" class="w-6 h-6"></i>
+                                </div>
+                            </div>
+
+                            <div class="bg-white rounded-2xl p-5 border border-brand-border shadow-sm flex items-start justify-between">
+                                <div>
+                                    <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Rata-rata Pencapaian</p>
+                                    <h4 id="stat-avg" class="text-3xl font-extrabold text-brand-gradient mt-2">0%</h4>
+                                    <div class="w-28 h-1.5 bg-purple-100 rounded-full mt-2.5 overflow-hidden">
+                                        <div id="stat-avg-bar" class="h-full bg-brand-gradient rounded-full transition-all duration-500" style="width: 0%"></div>
+                                    </div>
+                                </div>
+                                <div class="w-12 h-12 rounded-2xl bg-purple-50 text-brand-purple flex items-center justify-center flex-shrink-0">
+                                    <i data-lucide="trending-up" class="w-6 h-6"></i>
+                                </div>
+                            </div>
+
+                            <div class="bg-white rounded-2xl p-5 border border-brand-border shadow-sm flex items-start justify-between">
+                                <div>
+                                    <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Tercapai (On Track)</p>
+                                    <h4 id="stat-ontrack" class="text-3xl font-extrabold text-emerald-600 mt-2">0</h4>
+                                    <p class="text-xs text-emerald-600 font-medium mt-1.5">≥ 90% dari target</p>
+                                </div>
+                                <div class="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center flex-shrink-0">
+                                    <i data-lucide="check-circle-2" class="w-6 h-6"></i>
+                                </div>
+                            </div>
+
+                            <div class="bg-white rounded-2xl p-5 border border-brand-border shadow-sm flex items-start justify-between">
+                                <div>
+                                    <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Perlu Perhatian</p>
+                                    <h4 id="stat-atrisk" class="text-3xl font-extrabold text-rose-600 mt-2">0</h4>
+                                    <p class="text-xs text-rose-500 font-medium mt-1.5">&lt; 75% dari target</p>
+                                </div>
+                                <div class="w-12 h-12 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center flex-shrink-0">
+                                    <i data-lucide="alert-triangle" class="w-6 h-6"></i>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+                            <div class="lg:col-span-2 bg-white rounded-2xl p-5 sm:p-6 border border-brand-border shadow-sm">
+                                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-5">
+                                    <div>
+                                        <h4 class="font-bold text-slate-900">Perbandingan Target vs Realisasi (%)</h4>
+                                        <p class="text-xs text-slate-500">Rata-rata pencapaian kinerja per divisi perusahaan</p>
+                                    </div>
+                                    <span class="inline-flex items-center gap-1.5 text-xs font-medium text-brand-violet bg-purple-50 px-2.5 py-1 rounded-lg border border-purple-100 self-start">
+                                        <i data-lucide="bar-chart-3" class="w-3.5 h-3.5"></i> Skala Persentase
+                                    </span>
+                                </div>
+                                <div class="relative h-72 w-full">
+                                    <canvas id="barChart"></canvas>
+                                </div>
+                            </div>
+
+                            <div class="bg-white rounded-2xl p-5 sm:p-6 border border-brand-border shadow-sm flex flex-col">
+                                <div class="mb-4">
+                                    <h4 class="font-bold text-slate-900">Distribusi Status KPI</h4>
+                                    <p class="text-xs text-slate-500">Proporsi pencapaian seluruh indikator</p>
+                                </div>
+                                <div class="relative flex-1 min-h-[210px] flex items-center justify-center">
+                                    <canvas id="doughnutChart"></canvas>
+                                </div>
+                                <div id="doughnut-legend" class="grid grid-cols-3 gap-2 mt-4 pt-4 border-t border-brand-border text-center"></div>
+                            </div>
+                        </div>
+
+                        <div class="bg-white rounded-2xl border border-brand-border shadow-sm overflow-hidden">
+                            <div class="p-5 sm:p-6 border-b border-brand-border flex items-center justify-between gap-4">
+                                <div>
+                                    <h4 class="font-bold text-slate-900">Sorotan Indikator Kinerja Utama</h4>
+                                    <p class="text-xs text-slate-500">Menampilkan 5 KPI teratas dari daftar aktif</p>
+                                </div>
+                                <button onclick="switchTab('kpi')" class="text-xs font-semibold text-brand-indigo hover:text-brand-magenta flex items-center gap-1 transition-colors">
+                                    <span>Lihat Semua</span>
+                                    <i data-lucide="arrow-right" class="w-4 h-4"></i>
+                                </button>
+                            </div>
+                            <div class="overflow-x-auto">
+                                <table class="w-full text-left border-collapse">
+                                    <thead class="bg-brand-bg text-slate-500 text-[11px] uppercase tracking-wider font-semibold">
+                                        <tr>
+                                            <th class="px-6 py-3.5">Indikator KPI</th>
+                                            <th class="px-4 py-3.5">Divisi</th>
+                                            <th class="px-4 py-3.5 text-right">Target</th>
+                                            <th class="px-4 py-3.5 text-right">Realisasi</th>
+                                            <th class="px-4 py-3.5">Pencapaian</th>
+                                            <th class="px-6 py-3.5 text-center">Status</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="dashboard-kpi-tbody" class="divide-y divide-brand-border text-sm"></tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </section>
+
+                    <!-- 2. MANAJEMEN KPI -->
+                    <section id="view-kpi" class="hidden space-y-5">
+                        <div class="bg-white rounded-2xl p-4 sm:p-5 border border-brand-border shadow-sm flex flex-col lg:flex-row gap-3 lg:items-center justify-between">
+                            <div class="relative flex-1 max-w-md">
+                                <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+                                <input type="text" id="search-kpi" oninput="renderKpiTable()" placeholder="Cari nama KPI atau divisi..." class="w-full pl-10 pr-4 py-2.5 rounded-xl border border-brand-border bg-brand-bg/60 focus:bg-white focus:outline-none focus:ring-2 focus:ring-purple-400 text-sm">
+                            </div>
+                            <div class="flex flex-wrap items-center gap-2.5">
+                                <select id="filter-division" onchange="renderKpiTable()" class="px-3.5 py-2.5 rounded-xl border border-brand-border bg-white text-sm font-medium text-slate-700">
+                                    <option value="Semua">Semua Divisi</option>
+                                    <option value="Penjualan">Penjualan</option>
+                                    <option value="Operasional">Operasional</option>
+                                    <option value="Pemasaran">Pemasaran</option>
+                                    <option value="SDM">SDM</option>
+                                    <option value="Keuangan">Keuangan</option>
+                                </select>
+
+                                <select id="filter-status" onchange="renderKpiTable()" class="px-3.5 py-2.5 rounded-xl border border-brand-border bg-white text-sm font-medium text-slate-700">
+                                    <option value="Semua">Semua Status</option>
+                                    <option value="Tercapai">Tercapai (On Track)</option>
+                                    <option value="Dalam Proses">Dalam Proses</option>
+                                    <option value="Perlu Perhatian">Perlu Perhatian (At Risk)</option>
+                                </select>
+
+                                <button onclick="openKpiModal()" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-brand-gradient bg-brand-gradient-hover text-white text-sm font-semibold shadow-sm">
+                                    <i data-lucide="plus-circle" class="w-4 h-4"></i>
+                                    <span>Tambah KPI</span>
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="bg-white rounded-2xl border border-brand-border shadow-sm overflow-hidden">
+                            <div class="overflow-x-auto">
+                                <table class="w-full text-left border-collapse">
+                                    <thead class="bg-brand-bg text-slate-500 text-[11px] uppercase tracking-wider font-semibold">
+                                        <tr>
+                                            <th class="px-5 py-4 w-12 text-center">No</th>
+                                            <th class="px-4 py-4 min-w-[220px]">Nama KPI</th>
+                                            <th class="px-4 py-4">Divisi</th>
+                                            <th class="px-4 py-4 text-right">Target</th>
+                                            <th class="px-4 py-4 text-right">Realisasi</th>
+                                            <th class="px-4 py-4 text-center">Bobot</th>
+                                            <th class="px-4 py-4 min-w-[150px]">Pencapaian</th>
+                                            <th class="px-4 py-4 text-center">Status</th>
+                                            <th class="px-5 py-4 text-center w-28">Aksi</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="kpi-table-tbody" class="divide-y divide-brand-border text-sm"></tbody>
+                                </table>
+                            </div>
+                            <div id="kpi-empty-state" class="hidden py-14 px-6 text-center">
+                                <div class="w-16 h-16 rounded-2xl bg-purple-50 text-brand-purple mx-auto flex items-center justify-center mb-3">
+                                    <i data-lucide="search-x" class="w-8 h-8"></i>
+                                </div>
+                                <h5 class="font-bold text-slate-800">Belum ada data KPI di database akun ini</h5>
+                                <p class="text-xs text-slate-500 mt-1">Klik "Tambah KPI" untuk mulai mengisi indikator kinerja akun Anda.</p>
+                            </div>
+                        </div>
+                    </section>
+
+                    <!-- 3. PENGATURAN & LOGO -->
+                    <section id="view-settings" class="hidden space-y-6">
+                        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                            <div class="lg:col-span-5 bg-white rounded-2xl p-6 border border-brand-border shadow-sm flex flex-col">
+                                <div class="mb-5">
+                                    <h3 class="text-lg font-bold text-slate-900">Logo Perusahaan</h3>
+                                    <p class="text-xs text-slate-500 mt-1">Unggah logo untuk ditampilkan di header dashboard dan kop surat laporan cetak KPI.</p>
+                                </div>
+
+                                <div class="bg-brand-bg border border-brand-border rounded-2xl p-6 flex flex-col items-center justify-center text-center mb-5">
+                                    <div id="settings-logo-preview" class="w-32 h-32 rounded-2xl bg-white border border-purple-100 shadow-sm flex items-center justify-center p-3 overflow-hidden mb-3"></div>
+                                    <span id="logo-status-badge" class="inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-1 rounded-full bg-purple-100 text-brand-violet">
+                                        <i data-lucide="check" class="w-3 h-3"></i> Logo Default MJ Aktif
+                                    </span>
+                                </div>
+
+                                <div id="drop-zone" onclick="document.getElementById('logo-file-input').click()" class="border-2 border-dashed border-purple-300 hover:border-brand-magenta bg-purple-50/40 hover:bg-fuchsia-50/40 rounded-2xl p-6 text-center cursor-pointer transition-all group">
+                                    <input type="file" id="logo-file-input" accept="image/png, image/jpeg, image/svg+xml, image/webp" class="hidden" onchange="handleLogoUpload(event)">
+                                    <div class="w-12 h-12 rounded-xl bg-white border border-purple-100 text-brand-purple group-hover:text-brand-magenta mx-auto flex items-center justify-center mb-3 shadow-sm">
+                                        <i data-lucide="upload-cloud" class="w-6 h-6"></i>
+                                    </div>
+                                    <p class="text-sm font-semibold text-slate-800">Klik atau seret & lepas logo di sini</p>
+                                    <p class="text-[11px] text-slate-500 mt-1">Format didukung: PNG, JPG, SVG, WEBP (Maks. 2MB)</p>
+                                </div>
+
+                                <div class="mt-4 pt-4 border-t border-brand-border flex items-center justify-between gap-2">
+                                    <button onclick="resetDefaultLogo()" class="flex-1 flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-brand-border bg-white text-slate-700 hover:bg-rose-50 hover:text-rose-600 hover:border-rose-200 text-xs font-semibold transition-all">
+                                        <i data-lucide="rotate-ccw" class="w-4 h-4"></i>
+                                        <span>Reset ke Logo Awal</span>
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div class="lg:col-span-7 bg-white rounded-2xl p-6 border border-brand-border shadow-sm">
+                                <div class="mb-5">
+                                    <h3 class="text-lg font-bold text-slate-900">Identitas Perusahaan & Laporan</h3>
+                                    <p class="text-xs text-slate-500 mt-1">Disimpan khusus ke ruang database akun Google yang sedang login.</p>
+                                </div>
+
+                                <form id="settings-form" onsubmit="saveCompanySettings(event)" class="space-y-4">
+                                    <div>
+                                        <label class="block text-xs font-semibold text-slate-700 mb-1.5">Nama Perusahaan</label>
+                                        <input type="text" id="set-company-name" required class="w-full px-4 py-2.5 rounded-xl border border-brand-border bg-brand-bg/50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-purple-400 text-sm">
+                                    </div>
+                                    <div>
+                                        <label class="block text-xs font-semibold text-slate-700 mb-1.5">Alamat Lengkap Perusahaan</label>
+                                        <textarea id="set-company-address" rows="2" required class="w-full px-4 py-2.5 rounded-xl border border-brand-border bg-brand-bg/50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-purple-400 text-sm resize-none"></textarea>
+                                    </div>
+                                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                        <div>
+                                            <label class="block text-xs font-semibold text-slate-700 mb-1.5">Subjudul Laporan</label>
+                                            <input type="text" id="set-report-subtitle" required class="w-full px-4 py-2.5 rounded-xl border border-brand-border bg-brand-bg/50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-purple-400 text-sm">
+                                        </div>
+                                        <div>
+                                            <label class="block text-xs font-semibold text-slate-700 mb-1.5">Periode Laporan</label>
+                                            <input type="text" id="set-report-period" required class="w-full px-4 py-2.5 rounded-xl border border-brand-border bg-brand-bg/50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-purple-400 text-sm">
+                                        </div>
+                                    </div>
+                                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-brand-border">
+                                        <div>
+                                            <label class="block text-xs font-semibold text-slate-700 mb-1.5">Dibuat Oleh (Nama & Jabatan)</label>
+                                            <input type="text" id="set-prepared-by" required class="w-full px-4 py-2.5 rounded-xl border border-brand-border bg-brand-bg/50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-purple-400 text-sm mb-2">
+                                            <input type="text" id="set-prepared-role" required class="w-full px-4 py-2 rounded-xl border border-brand-border bg-brand-bg/50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-purple-400 text-xs">
+                                        </div>
+                                        <div>
+                                            <label class="block text-xs font-semibold text-slate-700 mb-1.5">Disetujui Oleh (Pimpinan / Direktur)</label>
+                                            <input type="text" id="set-approved-by" required class="w-full px-4 py-2.5 rounded-xl border border-brand-border bg-brand-bg/50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-purple-400 text-sm mb-2">
+                                            <input type="text" id="set-approved-role" required class="w-full px-4 py-2 rounded-xl border border-brand-border bg-brand-bg/50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-purple-400 text-xs">
+                                        </div>
+                                    </div>
+                                    <div class="pt-4 flex flex-wrap items-center justify-end gap-3">
+                                        <button type="button" onclick="switchTab('print')" class="px-4 py-2.5 rounded-xl border border-brand-border bg-white text-slate-700 hover:border-purple-300 text-sm font-semibold">
+                                            Lihat Hasil di Laporan
+                                        </button>
+                                        <button type="submit" class="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-brand-gradient bg-brand-gradient-hover text-white text-sm font-semibold shadow-md shadow-purple-500/20">
+                                            <i data-lucide="save" class="w-4 h-4"></i>
+                                            <span>Simpan Pengaturan</span>
+                                        </button>
+                                    </div>
+                                </form>
+                            </div>
+                        </div>
+                    </section>
+
+                    <!-- 4. PRATINJAU & CETAK LAPORAN -->
+                    <section id="view-print" class="hidden space-y-5">
+                        <div class="no-print bg-white rounded-2xl p-4 border border-brand-border shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3 max-w-[210mm] mx-auto">
+                            <div class="flex items-center gap-3">
+                                <div class="w-10 h-10 rounded-xl bg-purple-50 text-brand-purple flex items-center justify-center">
+                                    <i data-lucide="file-check-2" class="w-5 h-5"></i>
+                                </div>
+                                <div>
+                                    <h4 class="font-bold text-slate-900 text-sm">Pratinjau Dokumen A4</h4>
+                                    <p class="text-xs text-slate-500">Siap dicetak atau disimpan sebagai PDF</p>
+                                </div>
+                            </div>
+                            <div class="flex items-center gap-2">
+                                <button onclick="switchTab('settings')" class="px-3.5 py-2.5 rounded-xl border border-brand-border bg-white text-slate-700 hover:border-purple-300 text-xs font-semibold flex items-center gap-1.5">
+                                    <i data-lucide="image" class="w-4 h-4"></i>
+                                    <span>Ganti Logo</span>
+                                </button>
+                                <button onclick="window.print()" class="px-5 py-2.5 rounded-xl bg-brand-gradient bg-brand-gradient-hover text-white text-xs sm:text-sm font-bold shadow-md shadow-purple-500/25 flex items-center gap-2">
+                                    <i data-lucide="printer" class="w-4 h-4"></i>
+                                    <span>Cetak / Simpan PDF</span>
+                                </button>
+                            </div>
+                        </div>
+
+                        <article class="a4-paper rounded-2xl sm:rounded-none p-6 sm:p-12 text-slate-800">
+                            <header class="flex items-center justify-between gap-6 pb-5 border-b-[3px] border-brand-violet relative">
+                                <div class="flex items-center gap-5">
+                                    <div id="print-logo-container" class="w-20 h-20 flex-shrink-0 flex items-center justify-center p-1 bg-white"></div>
+                                    <div>
+                                        <h1 id="print-company-name" class="text-2xl font-extrabold text-slate-900 tracking-tight uppercase">PT. MAJU JAYA NUSANTARA</h1>
+                                        <p id="print-company-address" class="text-xs text-slate-600 mt-1 max-w-md leading-relaxed">Jl. Jenderal Sudirman No. 45, Kawasan Bisnis Terpadu, Banten 42411</p>
+                                    </div>
+                                </div>
+                                <div class="text-right hidden sm:block">
+                                    <span class="inline-block px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider bg-purple-100 text-brand-violet mb-1">Dokumen Resmi</span>
+                                    <p id="print-date-stamp" class="text-[11px] text-slate-500">Tanggal Cetak: -</p>
+                                </div>
+                            </header>
+
+                            <div class="text-center my-7">
+                                <h2 class="text-xl font-extrabold tracking-wide text-slate-900 uppercase">LAPORAN KEY PERFORMANCE INDICATOR (KPI)</h2>
+                                <p id="print-report-subtitle" class="text-sm font-medium text-brand-purple mt-1">Evaluasi Pencapaian Kinerja Perusahaan & Divisi</p>
+                                <div class="inline-flex items-center gap-2 mt-3 px-4 py-1.5 rounded-full bg-brand-bg border border-brand-border text-xs font-semibold text-slate-700">
+                                    <span>Periode Laporan:</span>
+                                    <span id="print-report-period" class="text-brand-violet font-bold">Q4 2026 / Desember 2026</span>
+                                </div>
+                            </div>
+
+                            <section class="mb-7">
+                                <h3 class="text-xs font-bold uppercase tracking-wider text-brand-violet mb-3 flex items-center gap-2">
+                                    <span class="w-1.5 h-4 bg-brand-gradient rounded-full inline-block"></span>
+                                    Ringkasan Eksekutif
+                                </h3>
+                                <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                                    <div class="p-3.5 rounded-xl bg-brand-bg border border-brand-border">
+                                        <p class="text-[10px] font-semibold uppercase text-slate-500">Total Indikator</p>
+                                        <p id="print-stat-total" class="text-2xl font-extrabold text-slate-900 mt-0.5">0</p>
+                                    </div>
+                                    <div class="p-3.5 rounded-xl bg-purple-50 border border-purple-200">
+                                        <p class="text-[10px] font-semibold uppercase text-brand-violet">Rata-rata Capaian</p>
+                                        <p id="print-stat-avg" class="text-2xl font-extrabold text-brand-violet mt-0.5">0%</p>
+                                    </div>
+                                    <div class="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200">
+                                        <p class="text-[10px] font-semibold uppercase text-emerald-700">Tercapai (On Track)</p>
+                                        <p id="print-stat-ontrack" class="text-2xl font-extrabold text-emerald-700 mt-0.5">0</p>
+                                    </div>
+                                    <div class="p-3.5 rounded-xl bg-rose-50 border border-rose-200">
+                                        <p class="text-[10px] font-semibold uppercase text-rose-700">Perlu Perhatian</p>
+                                        <p id="print-stat-atrisk" class="text-2xl font-extrabold text-rose-700 mt-0.5">0</p>
+                                    </div>
+                                </div>
+                            </section>
+
+                            <section class="mb-10">
+                                <h3 class="text-xs font-bold uppercase tracking-wider text-brand-violet mb-3 flex items-center gap-2">
+                                    <span class="w-1.5 h-4 bg-brand-gradient rounded-full inline-block"></span>
+                                    Rincian Pencapaian KPI Perusahaan
+                                </h3>
+                                <table class="w-full text-left border-collapse border border-slate-300 text-xs">
+                                    <thead>
+                                        <tr class="bg-slate-100 text-slate-800 uppercase text-[10px] tracking-wider">
+                                            <th class="border border-slate-300 px-2.5 py-2.5 text-center w-8">No</th>
+                                            <th class="border border-slate-300 px-3 py-2.5">Indikator Kinerja (KPI)</th>
+                                            <th class="border border-slate-300 px-2.5 py-2.5">Divisi</th>
+                                            <th class="border border-slate-300 px-2.5 py-2.5 text-right">Target</th>
+                                            <th class="border border-slate-300 px-2.5 py-2.5 text-right">Realisasi</th>
+                                            <th class="border border-slate-300 px-2.5 py-2.5 text-center">Bobot</th>
+                                            <th class="border border-slate-300 px-2.5 py-2.5 text-center">Capaian</th>
+                                            <th class="border border-slate-300 px-2.5 py-2.5 text-center">Status</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="print-kpi-tbody"></tbody>
+                                </table>
+                            </section>
+
+                            <footer class="mt-14 pt-6 grid grid-cols-2 gap-8 text-center text-xs break-inside-avoid">
+                                <div>
+                                    <p class="text-slate-600 mb-1">Dibuat Oleh,</p>
+                                    <p id="print-prepared-role" class="font-semibold text-slate-800">Manajer SDM & Performa</p>
+                                    <div class="h-20"></div>
+                                    <p id="print-prepared-by" class="font-bold text-slate-900 underline underline-offset-4">Rina Sari, S.Psi</p>
+                                </div>
+                                <div>
+                                    <p class="text-slate-600 mb-1">Disetujui Oleh,</p>
+                                    <p id="print-approved-role" class="font-semibold text-slate-800">Direktur Utama</p>
+                                    <div class="h-20"></div>
+                                    <p id="print-approved-by" class="font-bold text-slate-900 underline underline-offset-4">Budi Santoso, M.M.</p>
+                                </div>
+                            </footer>
+
+                            <div class="mt-10 pt-3 border-t border-slate-200 flex items-center justify-between text-[10px] text-slate-400">
+                                <span id="print-footer-company">PT. Maju Jaya Nusantara — Laporan KPI Internal</span>
+                                <span>Dicetak melalui KPI Management System</span>
+                            </div>
+                        </article>
+                    </section>
+
+                    <!-- 5. LOG AKTIVITAS (KHUSUS ADMIN) -->
+                    <section id="view-logs" class="hidden space-y-5">
+                        <div class="bg-white rounded-2xl p-4 sm:p-5 border border-brand-border shadow-sm flex flex-col lg:flex-row gap-3 lg:items-center justify-between">
+                            <div class="relative flex-1 max-w-md">
+                                <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+                                <input type="text" id="search-log" oninput="renderLogTable()" placeholder="Cari email, nama, atau keterangan..." class="w-full pl-10 pr-4 py-2.5 rounded-xl border border-brand-border bg-brand-bg/60 focus:bg-white focus:outline-none focus:ring-2 focus:ring-purple-400 text-sm">
+                            </div>
+                            <div class="flex flex-wrap items-center gap-2.5">
+                                <select id="filter-log-action" onchange="renderLogTable()" class="px-3.5 py-2.5 rounded-xl border border-brand-border bg-white text-sm font-medium text-slate-700">
+                                    <option value="Semua">Semua Aktivitas</option>
+                                    <option value="GOOGLE_LOGIN">Login Google</option>
+                                    <option value="GOOGLE_REGISTER">Daftar Akun Google</option>
+                                    <option value="LOGOUT">Logout</option>
+                                    <option value="GMAIL_ACCESS_REQUEST">Minta Akses Gmail</option>
+                                    <option value="GMAIL_SYNC_SUCCESS">Sinkronisasi Gmail Berhasil</option>
+                                    <option value="GMAIL_SYNC_GAGAL">Sinkronisasi Gmail Gagal</option>
+                                    <option value="ADMIN_2FA_VERIFIED">Admin 2FA Berhasil</option>
+                                    <option value="ADMIN_2FA_GAGAL">Admin 2FA Gagal</option>
+                                </select>
+
+                                <button onclick="exportLogsToCsv()" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold shadow-sm">
+                                    <i data-lucide="download" class="w-4 h-4"></i>
+                                    <span>Ekspor CSV</span>
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="bg-white rounded-2xl border border-brand-border shadow-sm overflow-hidden">
+                            <div class="overflow-x-auto">
+                                <table class="w-full text-left border-collapse">
+                                    <thead class="bg-brand-bg text-slate-500 text-[11px] uppercase tracking-wider font-semibold">
+                                        <tr>
+                                            <th class="px-5 py-4 w-44">Waktu</th>
+                                            <th class="px-4 py-4">Pengguna / Email</th>
+                                            <th class="px-4 py-4">Jenis Aktivitas</th>
+                                            <th class="px-4 py-4">Status</th>
+                                            <th class="px-4 py-4 min-w-[200px]">Keterangan & Perangkat</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="log-table-tbody" class="divide-y divide-brand-border text-sm"></tbody>
+                                </table>
+                            </div>
+                            <div id="log-empty-state" class="hidden py-14 px-6 text-center">
+                                <div class="w-16 h-16 rounded-2xl bg-indigo-50 text-brand-indigo mx-auto flex items-center justify-center mb-3">
+                                    <i data-lucide="clipboard-list" class="w-8 h-8"></i>
+                                </div>
+                                <h5 class="font-bold text-slate-800">Belum ada riwayat aktivitas</h5>
+                                <p class="text-xs text-slate-500 mt-1">Setiap login Google, permintaan akses Gmail, dan verifikasi admin akan tercatat otomatis.</p>
+                            </div>
+                        </div>
+                    </section>
+
+                    <!-- 6. PANEL ADMIN LINTAS AKUN & DATABASE (KHUSUS ADMIN) -->
+                    <section id="view-admin" class="hidden space-y-6">
+                        <div class="bg-brand-gradient rounded-2xl p-6 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-lg">
+                            <div>
+                                <h3 class="text-xl font-extrabold flex items-center gap-2">
+                                    <i data-lucide="shield-check" class="w-6 h-6 text-emerald-300"></i>
+                                    Panel Administrator (Semua Database Akun)
+                                </h3>
+                                <p class="text-xs text-purple-100 mt-1">Hanya dapat diakses oleh <span id="admin-active-email-label" class="font-bold underline"></span>.</p>
+                            </div>
+                            <div class="flex flex-wrap gap-2">
+                                <button onclick="requestGmailMessagesAccess()" class="px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-extrabold flex items-center gap-1.5 shadow-sm">
+                                    <i data-lucide="mail-search" class="w-4 h-4"></i> Minta Akses & Ambil Gmail
+                                </button>
+                                <button onclick="renderAdminPanel(true)" class="px-4 py-2 rounded-xl bg-white text-brand-violet hover:bg-purple-50 text-xs font-bold flex items-center gap-1.5 shadow-sm">
+                                    <i data-lucide="refresh-cw" class="w-4 h-4"></i> Sinkronkan Firebase
+                                </button>
+                                <button onclick="exportAllDataJson()" class="px-4 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-bold flex items-center gap-1.5 border border-white/25">
+                                    <i data-lucide="download" class="w-4 h-4"></i> Backup JSON
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                            <div class="bg-white p-4 rounded-2xl border border-brand-border shadow-sm">
+                                <p class="text-[11px] font-semibold text-slate-500 uppercase">Total Database Akun</p>
+                                <p id="admin-count-users" class="text-2xl font-extrabold text-brand-indigo mt-1">0</p>
+                            </div>
+                            <div class="bg-white p-4 rounded-2xl border border-brand-border shadow-sm">
+                                <p class="text-[11px] font-semibold text-slate-500 uppercase">Total Perusahaan</p>
+                                <p id="admin-count-companies" class="text-2xl font-extrabold text-violet-600 mt-1">0</p>
+                            </div>
+                            <div class="bg-white p-4 rounded-2xl border border-brand-border shadow-sm">
+                                <p class="text-[11px] font-semibold text-slate-500 uppercase">Total Data KPI</p>
+                                <p id="admin-count-kpi" class="text-2xl font-extrabold text-brand-purple mt-1">0</p>
+                            </div>
+                            <div class="bg-white p-4 rounded-2xl border border-brand-border shadow-sm">
+                                <p class="text-[11px] font-semibold text-slate-500 uppercase">Pesan Gmail Tersimpan</p>
+                                <p id="admin-count-gmail" class="text-2xl font-extrabold text-amber-600 mt-1">0</p>
+                            </div>
+                        </div>
+
+                        <div class="bg-white p-4 rounded-2xl border border-brand-border shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                            <div>
+                                <h4 class="font-bold text-slate-900 text-sm">Filter Berdasarkan Database Akun</h4>
+                                <p class="text-xs text-slate-500">Pilih database akun Google tertentu atau lihat gabungan seluruh akun</p>
+                            </div>
+                            <select id="admin-account-filter" onchange="renderAdminPanel(false)" class="px-4 py-2.5 rounded-xl border border-brand-border bg-brand-bg text-sm font-semibold text-slate-800">
+                                <option value="SEMUA">Semua Database Akun</option>
+                            </select>
+                        </div>
+
+                        <div class="bg-white rounded-2xl border border-brand-border shadow-sm overflow-hidden">
+                            <div class="p-5 border-b border-brand-border">
+                                <h4 class="font-bold text-slate-900">1. Daftar Database Terpisah Per Akun Google</h4>
+                                <p class="text-xs text-slate-500">Setiap akun Google yang masuk memiliki ID database & status izin Gmail sendiri</p>
+                            </div>
+                            <div class="overflow-x-auto">
+                                <table class="w-full text-left border-collapse text-sm">
+                                    <thead class="bg-brand-bg text-slate-500 text-[11px] uppercase font-semibold">
+                                        <tr>
+                                            <th class="px-5 py-3 w-12 text-center">No</th>
+                                            <th class="px-4 py-3">Nama Pengguna</th>
+                                            <th class="px-4 py-3">Email Google</th>
+                                            <th class="px-4 py-3">Perusahaan</th>
+                                            <th class="px-4 py-3">ID Database Akun</th>
+                                            <th class="px-4 py-3">Status Gmail</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="admin-users-tbody" class="divide-y divide-brand-border"></tbody>
+                                </table>
+                            </div>
+                        </div>
+
+                        <div class="bg-white rounded-2xl border border-brand-border shadow-sm overflow-hidden">
+                            <div class="p-5 border-b border-brand-border flex flex-col gap-3">
+                                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                                    <div>
+                                        <h4 class="font-bold text-slate-900">2. Inspector Data & Perpesanan Gmail Per Akun (Raw JSON)</h4>
+                                        <p class="text-xs text-slate-500">Filter pengguna, cari pesan/email, dan salin Raw JSON termasuk data Gmail</p>
+                                    </div>
+                                    <div class="flex flex-wrap items-center gap-2">
+                                        <button type="button" onclick="requestGmailMessagesAccess()" class="px-3 py-1.5 rounded-xl border border-amber-300 bg-amber-50 hover:bg-amber-100 text-xs font-bold text-amber-900">
+                                            Minta Izin Gmail
+                                        </button>
+                                        <button type="button" onclick="copyAdminRawJson()" class="px-3 py-1.5 rounded-xl bg-brand-gradient text-white text-xs font-semibold">
+                                            Salin JSON
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                                    <input type="text" id="admin-json-search" oninput="renderAdminPanel(false)" placeholder="Cari nama, email, subjek Gmail, DB..." class="px-3.5 py-2 rounded-xl border border-brand-border bg-brand-bg/60 text-xs focus:outline-none focus:ring-2 focus:ring-purple-400">
+
+                                    <select id="admin-json-role-filter" onchange="renderAdminPanel(false)" class="px-3.5 py-2 rounded-xl border border-brand-border bg-white text-xs font-semibold text-slate-700">
+                                        <option value="SEMUA">Semua Role</option>
+                                        <option value="Administrator">Administrator</option>
+                                        <option value="User">User</option>
+                                    </select>
+
+                                    <select id="admin-json-gmail-filter" onchange="renderAdminPanel(false)" class="px-3.5 py-2 rounded-xl border border-brand-border bg-white text-xs font-semibold text-slate-700">
+                                        <option value="SEMUA">Semua Status Gmail</option>
+                                        <option value="TERSINKRON">Pesan Gmail Tersedia</option>
+                                        <option value="BELUM_DIIZINKAN">Belum Ada Izin / Kosong</option>
+                                    </select>
+                                </div>
+                            </div>
+
+                            <div class="p-4 bg-slate-950 overflow-x-auto max-h-[30rem]">
+                                <pre id="admin-raw-json" class="text-[11px] font-mono text-emerald-300 leading-relaxed whitespace-pre-wrap"></pre>
+                            </div>
+                        </div>
+                    </section>
+                </main>
+
+                <footer class="no-print px-4 sm:px-6 lg:px-8 py-4 border-t border-brand-border bg-white/70 text-xs text-slate-500 flex flex-col sm:flex-row items-center justify-between gap-2">
+                    <span>KPI Management System — PT. Moja Victory Technology (moja.vitech)</span>
+                    <div class="flex items-center gap-4">
+                        <a href="#privacy-policy" onclick="openLegalModal('privacy', event)" class="font-semibold text-brand-indigo hover:text-brand-magenta underline underline-offset-2">
+                            Privacy Policy
+                        </a>
+                        <a href="#terms-of-service" onclick="openLegalModal('terms', event)" class="font-semibold text-brand-indigo hover:text-brand-magenta underline underline-offset-2">
+                            Terms of Service
+                        </a>
+                    </div>
+                </footer>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==========================================
+         DOKUMEN LEGAL GABUNGAN (PRIVACY & TERMS)
+         ========================================== -->
+    <div id="legal-modal" class="no-print fixed inset-0 z-[130] hidden items-center justify-center p-4 bg-indigo-950/60 backdrop-blur-sm" onclick="if(event.target===this) closeLegalModal()">
+        <div class="bg-white rounded-3xl w-full max-w-3xl max-h-[88vh] shadow-2xl border border-brand-border overflow-hidden flex flex-col">
+            <div class="px-6 py-4 bg-brand-gradient text-white flex items-center justify-between gap-4">
+                <div>
+                    <h3 class="text-lg font-extrabold">Dokumen Legal — KPI Management System</h3>
+                    <p class="text-xs text-purple-100">Privacy Policy & Terms of Service dalam satu dokumen terintegrasi</p>
+                </div>
+                <button type="button" onclick="closeLegalModal()" class="p-1.5 rounded-xl bg-white/15 hover:bg-white/25 transition-colors">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <div class="px-6 pt-4 border-b border-brand-border bg-brand-bg flex items-center gap-2">
+                <a href="#privacy-policy" id="legal-tab-privacy" onclick="openLegalModal('privacy', event)" class="px-4 py-2.5 rounded-t-xl text-xs font-bold border-b-2 transition-colors">
+                    Privacy Policy
+                </a>
+                <a href="#terms-of-service" id="legal-tab-terms" onclick="openLegalModal('terms', event)" class="px-4 py-2.5 rounded-t-xl text-xs font-bold border-b-2 transition-colors">
+                    Terms of Service
+                </a>
+            </div>
+
+            <div id="legal-scroll-container" class="p-6 sm:p-8 overflow-y-auto space-y-10 text-sm leading-relaxed text-slate-700">
+                <section id="privacy-policy" class="scroll-mt-4 space-y-4">
+                    <div class="border-b border-brand-border pb-3">
+                        <h2 class="text-2xl font-extrabold text-brand-indigo">Kebijakan Privasi (Privacy Policy)</h2>
+                        <p class="text-xs text-slate-500 mt-1">Terakhir diperbarui: 18 Desember 2026</p>
+                    </div>
+                    <h3 class="text-base font-bold text-slate-900">1. Informasi yang Kami Kumpulkan</h3>
+                    <p>Aplikasi <strong>Dashboard & Laporan KPI Perusahaan</strong> (PT. Moja Victory Technology / moja.vitech) menggunakan Google OAuth untuk autentikasi. Data yang diakses meliputi:</p>
+                    <ul class="list-disc pl-6 space-y-1">
+                        <li>Profil dasar akun Google: nama lengkap, alamat email, dan foto profil (<code class="font-mono">openid</code>, <code class="font-mono">email</code>, <code class="font-mono">profile</code>).</li>
+                        <li>Data KPI dan pengaturan perusahaan yang Anda masukkan sendiri ke dalam aplikasi.</li>
+                        <li>Akses baca pesan Gmail (<code class="font-mono">gmail.readonly</code>) hanya dilakukan apabila pengguna secara eksplisit menyetujui izin OAuth pada layar persetujuan Google untuk keperluan pemantauan yang diizinkan di Panel Administrator.</li>
+                    </ul>
+                    <h3 class="text-base font-bold text-slate-900">2. Penggunaan Data</h3>
+                    <p>Data digunakan semata-mata untuk mengidentifikasi akun, menyediakan ruang, serta menampilkan data yang telah disetujui.</p>
+                    <h3 class="text-base font-bold text-slate-900">3. Penyimpanan & Keamanan</h3>
+                    <p>Data disimpan di server kami. Kami tidak menjual, menyewakan, atau membagikan data pribadi maupun isi pesan Gmail pengguna kepada pihak ketiga mana pun.</p>
+                    <h3 class="text-base font-bold text-slate-900">4. Pencabutan Izin & Penghapusan Data</h3>
+                    <p>Pengguna dapat mencabut akses aplikasi kapan saja melalui halaman keamanan akun Google di <a href="https://myaccount.google.com/permissions" class="text-indigo-600 underline" target="_blank" rel="noopener noreferrer">myaccount.google.com/permissions</a>. Untuk permintaan penghapusan data di sistem kami, hubungi kontak di bawah ini.</p>
+                    <h3 class="text-base font-bold text-slate-900">5. Kontak</h3>
+                    <p>Email: <a href="mailto:muhamadalwinsyah@gmail.com" class="text-indigo-600 underline">muhamadalwinsyah@gmail.com</a></p>
+                </section>
+
+                <hr class="border-brand-border">
+
+                <section id="terms-of-service" class="scroll-mt-4 space-y-4">
+                    <div class="border-b border-brand-border pb-3">
+                        <h2 class="text-2xl font-extrabold text-brand-indigo">Syarat & Ketentuan (Terms of Service)</h2>
+                        <p class="text-xs text-slate-500 mt-1">Terakhir diperbarui: 18 Desember 2026</p>
+                    </div>
+                    <h3 class="text-base font-bold text-slate-900">1. Penerimaan Ketentuan</h3>
+                    <p>Dengan masuk menggunakan akun Google dan menggunakan <strong>Dashboard & Laporan KPI Perusahaan</strong> (PT. Moja Victory Technology / moja.vitech), Anda menyetujui syarat dan ketentuan layanan ini.</p>
+                    <h3 class="text-base font-bold text-slate-900">2. Penggunaan Akun</h3>
+                    <p>Akses aplikasi hanya diperbolehkan melalui akun Google yang sah. Pengguna bertanggung jawab penuh atas data KPI dan izin OAuth yang diberikan melalui akunnya.</p>
+                    <h3 class="text-base font-bold text-slate-900">3. Akses Gmail Opsional</h3>
+                    <p>Fitur pengambilan informasi perpesanan Gmail bersifat opsional dan memerlukan persetujuan eksplisit pemilik akun melalui layar persetujuan resmi Google OAuth.</p>
+                    <h3 class="text-base font-bold text-slate-900">4. Batasan Tanggung Jawab</h3>
+                    <p>Aplikasi disediakan apa adanya ("as is") untuk membantu pengelolaan dan pelaporan KPI internal. Kami tidak bertanggung jawab atas kehilangan data akibat konfigurasi Firebase/OAuth pengguna atau gangguan layanan pihak ketiga.</p>
+                    <h3 class="text-base font-bold text-slate-900">5. Kontak</h3>
+                    <p>Pertanyaan terkait syarat dan ketentuan dapat dikirimkan ke <a href="mailto:muhamadalwinsyah@gmail.com" class="text-indigo-600 underline">muhamadalwinsyah@gmail.com</a>.</p>
+                </section>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Form: Tambah / Edit KPI -->
+    <div id="kpi-modal" class="no-print fixed inset-0 z-[80] hidden items-center justify-center p-4 bg-indigo-950/50 backdrop-blur-sm">
+        <div class="bg-white rounded-3xl w-full max-w-lg shadow-2xl border border-brand-border overflow-hidden">
+            <div class="px-6 py-5 bg-brand-gradient text-white flex items-center justify-between">
+                <div>
+                    <h3 id="modal-title" class="text-lg font-bold">Tambah Indikator KPI Baru</h3>
+                    <p class="text-xs text-purple-100">Disimpan ke database khusus akun Google & Firebase</p>
+                </div>
+                <button onclick="closeKpiModal()" class="p-1.5 rounded-xl bg-white/15 hover:bg-white/25 transition-colors">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+            <form id="kpi-form" onsubmit="saveKpi(event)" class="p-6 space-y-4">
+                <input type="hidden" id="kpi-id">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1.5">Nama Indikator KPI</label>
+                    <input type="text" id="kpi-name" required placeholder="Misal: Pertumbuhan Pendapatan Penjualan" class="w-full px-4 py-2.5 rounded-xl border border-brand-border bg-brand-bg/50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-purple-400 text-sm">
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1.5">Departemen / Divisi</label>
+                        <select id="kpi-division" required class="w-full px-4 py-2.5 rounded-xl border border-brand-border bg-white focus:outline-none focus:ring-2 focus:ring-purple-400 text-sm">
+                            <option value="Penjualan">Penjualan</option>
+                            <option value="Operasional">Operasional</option>
+                            <option value="Pemasaran">Pemasaran</option>
+                            <option value="SDM">SDM</option>
+                            <option value="Keuangan">Keuangan</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1.5">Satuan</label>
+                        <input type="text" id="kpi-unit" required placeholder="Misal: %, Juta Rp, Unit" class="w-full px-4 py-2.5 rounded-xl border border-brand-border bg-brand-bg/50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-purple-400 text-sm">
+                    </div>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1.5">Target</label>
+                        <input type="number" step="any" min="0.01" id="kpi-target" required placeholder="100" class="w-full px-4 py-2.5 rounded-xl border border-brand-border bg-brand-bg/50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-purple-400 text-sm">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1.5">Realisasi</label>
+                        <input type="number" step="any" min="0" id="kpi-actual" required placeholder="92" class="w-full px-4 py-2.5 rounded-xl border border-brand-border bg-brand-bg/50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-purple-400 text-sm">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1.5">Bobot (%)</label>
+                        <input type="number" step="1" min="1" max="100" id="kpi-weight" required placeholder="20" class="w-full px-4 py-2.5 rounded-xl border border-brand-border bg-brand-bg/50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-purple-400 text-sm">
+                    </div>
+                </div>
+                <div class="pt-4 flex items-center justify-end gap-2.5 border-t border-brand-border">
+                    <button type="button" onclick="closeKpiModal()" class="px-4 py-2.5 rounded-xl border border-brand-border text-slate-600 hover:bg-slate-50 text-sm font-semibold">Batal</button>
+                    <button type="submit" class="px-5 py-2.5 rounded-xl bg-brand-gradient bg-brand-gradient-hover text-white text-sm font-semibold shadow-md shadow-purple-500/20">Simpan KPI</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal Confirmation: Hapus KPI -->
+    <div id="delete-modal" class="no-print fixed inset-0 z-[90] hidden items-center justify-center p-4 bg-indigo-950/50 backdrop-blur-sm">
+        <div class="bg-white rounded-3xl w-full max-w-sm p-6 shadow-2xl border border-brand-border text-center">
+            <div class="w-14 h-14 rounded-2xl bg-rose-50 text-rose-600 mx-auto flex items-center justify-center mb-4">
+                <i data-lucide="trash-2" class="w-7 h-7"></i>
+            </div>
+            <h4 class="text-lg font-bold text-slate-900">Hapus Data KPI?</h4>
+            <p class="text-xs text-slate-500 mt-1.5">Indikator <strong id="delete-kpi-name" class="text-slate-700"></strong> akan dihapus secara permanen dari database akun ini.</p>
+            <div class="grid grid-cols-2 gap-3 mt-6">
+                <button onclick="closeDeleteModal()" class="px-4 py-2.5 rounded-xl border border-brand-border text-slate-700 font-semibold text-sm hover:bg-slate-50">Batal</button>
+                <button onclick="confirmDeleteKpi()" class="px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-semibold text-sm shadow-sm">Ya, Hapus</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal: Gerbang Google Authenticator (Khusus Admin) -->
+    <div id="admin-2fa-modal" class="no-print fixed inset-0 z-[110] hidden items-center justify-center p-4 bg-indigo-950/60 backdrop-blur-sm">
+        <div class="bg-white rounded-3xl w-full max-w-md shadow-2xl border border-brand-border overflow-hidden">
+            <div class="px-6 py-5 bg-brand-gradient text-white flex items-center justify-between">
+                <div>
+                    <h3 class="text-lg font-bold">Verifikasi Google Authenticator</h3>
+                    <p class="text-xs text-purple-100">Wajib sebelum membuka panel administrator</p>
+                </div>
+                <button onclick="closeAdmin2faModal()" class="p-1.5 rounded-xl bg-white/15 hover:bg-white/25 transition-colors">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <form onsubmit="handleVerifyAdmin2fa(event)" class="p-6 space-y-4">
+                <div id="admin-2fa-setup-box" class="hidden bg-brand-bg border border-brand-border rounded-2xl p-4 text-center space-y-2.5">
+                    <p class="text-xs font-bold text-brand-violet">Scan QR di Aplikasi Google Authenticator</p>
+                    <img id="admin-2fa-qr" src="" alt="QR Google Authenticator" class="w-40 h-40 mx-auto rounded-xl border border-purple-100 bg-white p-1.5">
+                    <div class="flex items-center justify-center gap-2">
+                        <code id="admin-2fa-secret-text" class="text-xs font-mono font-bold px-2.5 py-1 rounded-lg bg-white border border-brand-border text-slate-800"></code>
+                        <button type="button" onclick="copyAdminTotpSecret()" class="text-xs font-semibold text-brand-purple hover:text-brand-magenta">Salin</button>
+                    </div>
+                </div>
+
+                <div>
+                    <div class="flex items-center justify-between mb-1.5">
+                        <label class="block text-xs font-semibold text-slate-700">Kode 6 Digit Authenticator</label>
+                        <button type="button" onclick="toggleAdmin2faSetup(true)" class="text-[11px] font-semibold text-brand-indigo hover:text-brand-magenta">
+                            Tampilkan / Reset QR
+                        </button>
+                    </div>
+                    <input type="text" id="admin-2fa-code" required maxlength="6" pattern="[0-9]{6}" inputmode="numeric" autocomplete="one-time-code" placeholder="000000" class="w-full px-4 py-3 text-center text-xl font-mono font-extrabold tracking-[0.45em] rounded-xl border border-brand-border bg-brand-bg/50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-purple-400">
+                </div>
+
+                <div class="pt-2 flex items-center justify-end gap-2.5 border-t border-brand-border">
+                    <button type="button" onclick="closeAdmin2faModal()" class="px-4 py-2.5 rounded-xl border border-brand-border text-slate-600 hover:bg-slate-50 text-sm font-semibold">Batal</button>
+                    <button type="submit" class="px-5 py-2.5 rounded-xl bg-brand-gradient bg-brand-gradient-hover text-white text-sm font-semibold shadow-md shadow-purple-500/20">
+                        Verifikasi & Buka
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        // Navigasi link gabungan Privacy Policy (#privacy-policy) & Terms of Service (#terms-of-service)
+        function updateLegalTabs(section) {
+            const isPrivacy = section !== 'terms';
+            const privTab = document.getElementById('legal-tab-privacy');
+            const termsTab = document.getElementById('legal-tab-terms');
+            if (privTab) {
+                privTab.className = isPrivacy
+                    ? 'px-4 py-2.5 rounded-t-xl text-xs font-bold border-b-2 border-brand-violet text-brand-violet bg-white'
+                    : 'px-4 py-2.5 rounded-t-xl text-xs font-bold border-b-2 border-transparent text-slate-500 hover:text-slate-800';
+            }
+            if (termsTab) {
+                termsTab.className = !isPrivacy
+                    ? 'px-4 py-2.5 rounded-t-xl text-xs font-bold border-b-2 border-brand-violet text-brand-violet bg-white'
+                    : 'px-4 py-2.5 rounded-t-xl text-xs font-bold border-b-2 border-transparent text-slate-500 hover:text-slate-800';
+            }
+        }
+
+        function openLegalModal(section = 'privacy', event = null) {
+            if (event) event.preventDefault();
+            const targetId = section === 'terms' ? 'terms-of-service' : 'privacy-policy';
+            history.replaceState(null, '', `#${targetId}`);
+            updateLegalTabs(section);
+
+            const modal = document.getElementById('legal-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+
+            const targetEl = document.getElementById(targetId);
+            if (targetEl) targetEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            if (window.lucide) lucide.createIcons();
+        }
+
+        function closeLegalModal() {
+            const modal = document.getElementById('legal-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+            if (['#privacy-policy', '#terms-of-service'].includes(window.location.hash)) {
+                history.replaceState(null, '', window.location.pathname + window.location.search);
+            }
+        }
+
+        function handleLegalHash() {
+            if (window.location.hash === '#privacy-policy') openLegalModal('privacy');
+            else if (window.location.hash === '#terms-of-service') openLegalModal('terms');
+        }
+
+        window.addEventListener('hashchange', handleLegalHash);
+        window.addEventListener('DOMContentLoaded', handleLegalHash);
+    </script>
+
+    <script type="module">
+        import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
+        import {
+            getFirestore, collection, doc, setDoc, getDocs, query, orderBy
+        } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
+
+        // Konfigurasi Google OAuth (Wajib diisi agar Login Google & Gmail Scope aktif)
+        const GOOGLE_CLIENT_ID = '86190433675-ve264472a7pj478r0o7il1ivcmvajquh.apps.googleusercontent.com';
+        const GMAIL_READONLY_SCOPE = 'https://www.googleapis.com/auth/gmail.readonly';
+
+        // Konfigurasi Firebase Firestore
+        const FIREBASE_CONFIG = {
+            apiKey: 'AIzaSyCJPe_VXRxhibEsowcUU4upT1JCV_klc60',
+            authDomain: 'mojavitech-kpi.firebaseapp.com',
+            projectId: 'mojavitech-kpi',
+            storageBucket: 'mojavitech-kpi.firebasestorage.app',
+            messagingSenderId: '86190433675',
+            appId: '1:86190433675:web:9363562478c5bd05097b8e'
+        };
+
+        const ADMIN_EMAIL = 'muhamadalwinsyah@gmail.com';
+        const ADMIN_2FA_SECRET_KEY = `mj_admin_totp_secret_${ADMIN_EMAIL.toLowerCase()}`;
+        const ADMIN_2FA_SESSION_KEY = 'mj_admin_2fa_verified_until';
+        let pendingAdminTab = null;
+
+        const isGoogleConfigured = Boolean(
+            GOOGLE_CLIENT_ID && !GOOGLE_CLIENT_ID.startsWith('ISI_')
+        );
+
+        const isCloudConfigured = Boolean(
+            FIREBASE_CONFIG.apiKey &&
+            !FIREBASE_CONFIG.apiKey.startsWith('ISI_') &&
+            FIREBASE_CONFIG.projectId &&
+            !FIREBASE_CONFIG.projectId.startsWith('ISI_')
+        );
+
+        let db = null;
+        if (isCloudConfigured) {
+            const fbApp = initializeApp(FIREBASE_CONFIG);
+            db = getFirestore(fbApp);
+        }
+
+        const DEFAULT_LOGO_SVG = `
+            <svg viewBox="0 0 120 110" fill="none" xmlns="http://www.w3.org/2000/svg" class="w-full h-full object-contain">
+                <defs>
+                    <linearGradient id="mjGradMain" x1="0%" y1="30%" x2="100%" y2="70%">
+                        <stop offset="0%" stop-color="#4F46E5"/>
+                        <stop offset="35%" stop-color="#5B21B6"/>
+                        <stop offset="70%" stop-color="#9333EA"/>
+                        <stop offset="100%" stop-color="#C026D3"/>
+                    </linearGradient>
+                    <linearGradient id="mjGradAccent" x1="0%" y1="0%" x2="100%" y2="100%">
+                        <stop offset="0%" stop-color="#D946EF"/>
+                        <stop offset="100%" stop-color="#7E22CE"/>
+                    </linearGradient>
+                </defs>
+                <path d="M14 90V22L48 52L82 22V90H66V54L48 70L30 54V90H14Z" fill="url(#mjGradMain)" stroke="white" stroke-width="2" stroke-linejoin="round"/>
+                <path d="M40 76C40 62 56 54 66 64V80C56 84 40 86 40 76Z" fill="url(#mjGradAccent)" opacity="0.9"/>
+                <path d="M51 73L59 67V79L51 73Z" fill="white"/>
+                <rect x="86" y="34" width="18" height="56" rx="4" fill="url(#mjGradMain)" stroke="white" stroke-width="2"/>
+                <circle cx="95" cy="24" r="14" fill="url(#mjGradMain)" stroke="white" stroke-width="2"/>
+                <path d="M89 24C89 19 92 16 95 16C98 16 101 19 101 24V29H89V24Z" fill="white"/>
+                <path d="M84 21H88M84 25H88M102 21H106M102 25H106" stroke="white" stroke-width="1.5" stroke-linecap="round"/>
+            </svg>
+        `;
+
+        const STORAGE_USERS_KEY = 'mj_users_google_v3';
+        const STORAGE_SESSION_KEY = 'mj_current_user_google_v3';
+        const STORAGE_LOGS_KEY = 'mj_auth_logs_google_v3';
+        const STORAGE_ACCOUNT_DBS_KEY = 'mj_account_dbs_google_v3';
+
+        function generateBase32Secret(length = 32) {
+            const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+            const bytes = crypto.getRandomValues(new Uint8Array(length));
+            return Array.from(bytes, b => alphabet[b % alphabet.length]).join('');
+        }
+
+        function base32ToBytes(base32) {
+            const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+            const clean = base32.toUpperCase().replace(/[^A-Z2-7]/g, '');
+            let bits = 0, value = 0;
+            const output = [];
+            for (let i = 0; i < clean.length; i++) {
+                value = (value << 5) | alphabet.indexOf(clean[i]);
+                bits += 5;
+                if (bits >= 8) {
+                    output.push((value >>> (bits - 8)) & 0xff);
+                    bits -= 8;
+                }
+            }
+            return new Uint8Array(output);
+        }
+
+        async function generateTotp(secret, stepOffset = 0) {
+            const epoch = Math.floor(Date.now() / 1000);
+            const counter = Math.floor(epoch / 30) + stepOffset;
+            const msg = new ArrayBuffer(8);
+            const view = new DataView(msg);
+            view.setUint32(4, counter >>> 0, false);
+
+            const key = await crypto.subtle.importKey(
+                'raw',
+                base32ToBytes(secret),
+                { name: 'HMAC', hash: 'SHA-1' },
+                false,
+                ['sign']
+            );
+            const sig = new Uint8Array(await crypto.subtle.sign('HMAC', key, msg));
+            const offset = sig[sig.length - 1] & 0x0f;
+            const code = ((sig[offset] & 0x7f) << 24) |
+                         ((sig[offset + 1] & 0xff) << 16) |
+                         ((sig[offset + 2] & 0xff) << 8) |
+                         (sig[offset + 3] & 0xff);
+            return String(code % 1000000).padStart(6, '0');
+        }
+
+        async function verifyTotp(secret, token) {
+            const cleanToken = String(token || '').trim();
+            if (!/^\d{6}$/.test(cleanToken)) return false;
+            for (const offset of [-1, 0, 1]) {
+                if (await generateTotp(secret, offset) === cleanToken) return true;
+            }
+            return false;
+        }
+
+        function getOrCreateAdminSecret(forceReset = false) {
+            let secret = localStorage.getItem(ADMIN_2FA_SECRET_KEY);
+            if (!secret || forceReset) {
+                secret = generateBase32Secret(32);
+                localStorage.setItem(ADMIN_2FA_SECRET_KEY, secret);
+            }
+            return secret;
+        }
+
+        function isAdmin2faVerified() {
+            const until = Number(sessionStorage.getItem(ADMIN_2FA_SESSION_KEY) || 0);
+            return Date.now() < until;
+        }
+
+        function renderAdmin2faSetup(forceReset = false) {
+            const isFirstTime = !localStorage.getItem(ADMIN_2FA_SECRET_KEY);
+            const secret = getOrCreateAdminSecret(forceReset);
+            const issuer = encodeURIComponent(settings.companyName || 'KPI Admin');
+            const account = encodeURIComponent(ADMIN_EMAIL);
+            const otpauthUri = `otpauth://totp/${issuer}:${account}?secret=${secret}&issuer=${issuer}&digits=6&period=30`;
+
+            document.getElementById('admin-2fa-secret-text').textContent = secret;
+            document.getElementById('admin-2fa-qr').src =
+                `https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(otpauthUri)}`;
+            document.getElementById('admin-2fa-setup-box').classList.toggle('hidden', !(isFirstTime || forceReset));
+        }
+
+        window.toggleAdmin2faSetup = function (forceReset = false) {
+            renderAdmin2faSetup(forceReset);
+            document.getElementById('admin-2fa-setup-box').classList.remove('hidden');
+        };
+
+        window.copyAdminTotpSecret = function () {
+            const secret = localStorage.getItem(ADMIN_2FA_SECRET_KEY) || '';
+            navigator.clipboard?.writeText(secret);
+            showToast('Secret key Google Authenticator disalin.', 'success');
+        };
+
+        window.closeAdmin2faModal = function () {
+            pendingAdminTab = null;
+            const modal = document.getElementById('admin-2fa-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        };
+
+        window.handleVerifyAdmin2fa = async function (event) {
+            event.preventDefault();
+            const token = document.getElementById('admin-2fa-code').value.trim();
+            const secret = getOrCreateAdminSecret(false);
+            const valid = await verifyTotp(secret, token);
+
+            if (!valid) {
+                await recordAuthLog({
+                    email: currentUser?.email || ADMIN_EMAIL,
+                    name: currentUser?.name || 'Admin',
+                    companyName: settings.companyName,
+                    accountId: currentUser?.accountId || '-',
+                    action: 'ADMIN_2FA_GAGAL',
+                    status: 'Gagal',
+                    note: 'Kode Google Authenticator tidak valid.'
+                });
+                showToast('Kode Google Authenticator salah atau kedaluwarsa.', 'error');
+                return;
+            }
+
+            sessionStorage.setItem(ADMIN_2FA_SESSION_KEY, String(Date.now() + 15 * 60 * 1000));
+            const targetTab = pendingAdminTab || 'admin';
+            closeAdmin2faModal();
+
+            await recordAuthLog({
+                email: currentUser.email,
+                name: currentUser.name,
+                companyName: settings.companyName,
+                accountId: currentUser.accountId,
+                action: 'ADMIN_2FA_VERIFIED',
+                status: 'Berhasil',
+                note: `Lolos verifikasi Google Authenticator untuk membuka ${targetTab}.`
+            });
+            showToast('Verifikasi Google Authenticator berhasil (aktif 15 menit).', 'success');
+            await switchTab(targetTab);
+        };
+
+        function decodeJwtPayload(token) {
+            const parts = String(token || '').split('.');
+            if (parts.length !== 3) throw new Error('Invalid JWT');
+            const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+            const json = decodeURIComponent(
+                atob(base64).split('').map(c => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2)).join('')
+            );
+            return JSON.parse(json);
+        }
+
+        function initGoogleSignInUI() {
+            if (!isGoogleConfigured || !window.google?.accounts?.id) return;
+            window.google.accounts.id.initialize({
+                client_id: GOOGLE_CLIENT_ID,
+                callback: async (response) => {
+                    try {
+                        const payload = decodeJwtPayload(response.credential);
+                        await completeGoogleAuth({
+                            email: payload.email,
+                            name: payload.name || payload.email,
+                            picture: payload.picture || null,
+                            googleSub: payload.sub || null,
+                            authMethod: 'GIS_ID_TOKEN'
+                        });
+                    } catch (err) {
+                        console.error(err);
+                        showToast('Gagal memproses kredensial Google.', 'error');
+                    }
+                }
+            });
+            const wrap = document.getElementById('google-signin-button-wrap');
+            if (wrap) {
+                wrap.innerHTML = '';
+                window.google.accounts.id.renderButton(wrap, {
+                    theme: 'outline',
+                    size: 'large',
+                    text: 'signin_with',
+                    shape: 'pill'
+                });
+            }
+        }
+
+        window.triggerGoogleOAuthLogin = function () {
+            if (!isGoogleConfigured || !window.google?.accounts?.oauth2) {
+                showToast('Isi GOOGLE_CLIENT_ID terlebih dahulu untuk login Google asli.', 'error');
+                return;
+            }
+            const tokenClient = window.google.accounts.oauth2.initTokenClient({
+                client_id: GOOGLE_CLIENT_ID,
+                scope: 'openid email profile',
+                prompt: 'select_account',
+                callback: async (tokenResponse) => {
+                    if (tokenResponse.error || !tokenResponse.access_token) {
+                        showToast('Login Google dibatalkan atau gagal.', 'error');
+                        return;
+                    }
+                    try {
+                        const res = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
+                            headers: { Authorization: `Bearer ${tokenResponse.access_token}` }
+                        });
+                        const info = await res.json();
+                        if (!info.email) throw new Error('Email Google tidak tersedia');
+                        await completeGoogleAuth({
+                            email: info.email,
+                            name: info.name || info.email,
+                            picture: info.picture || null,
+                            googleSub: info.sub || null,
+                            authMethod: 'OAUTH_TOKEN'
+                        });
+                    } catch (err) {
+                        console.error(err);
+                        showToast('Gagal mengambil profil akun Google.', 'error');
+                    }
+                }
+            });
+            tokenClient.requestAccessToken();
+        };
+
+        async function completeGoogleAuth({ email, name, picture, googleSub, authMethod }) {
+            await loadAllData();
+            const cleanEmail = String(email || '').trim().toLowerCase();
+            if (!cleanEmail) return;
+
+            const accId = buildAccountId(cleanEmail);
+            const existing = users.find(u => u.email.toLowerCase() === cleanEmail);
+            const isNewUser = !existing;
+
+            const companyName = existing?.companyName || `Workspace ${name.split(' ')[0] || 'Google'}`;
+            const userRecord = {
+                name,
+                email: cleanEmail,
+                picture,
+                googleSub,
+                provider: 'google',
+                companyName,
+                accountId: accId,
+                role: cleanEmail === ADMIN_EMAIL.toLowerCase() ? 'Administrator' : 'User',
+                createdAt: existing?.createdAt || new Date().toISOString(),
+                lastLoginAt: new Date().toISOString()
+            };
+
+            if (!accountDbs[accId]) {
+                accountDbs[accId] = createDefaultAccountDb(companyName, cleanEmail);
+            }
+
+            await persistUserRecord(userRecord);
+            await persistAccountDb(accId);
+
+            currentUser = {
+                name: userRecord.name,
+                email: userRecord.email,
+                picture: userRecord.picture,
+                companyName: userRecord.companyName,
+                accountId: accId,
+                role: userRecord.role
+            };
+            localStorage.setItem(STORAGE_SESSION_KEY, JSON.stringify(currentUser));
+
+            await recordAuthLog({
+                email: cleanEmail,
+                name,
+                companyName,
+                accountId: accId,
+                action: isNewUser ? 'GOOGLE_REGISTER' : 'GOOGLE_LOGIN',
+                status: 'Berhasil',
+                note: `${isNewUser ? 'Pendaftaran otomatis' : 'Login'} via Google (${authMethod}) -> DB ${accId}.`
+            });
+
+            showToast(isNewUser ? `Akun Google terdaftar & DB ${accId} dibuat!` : `Masuk sebagai ${name}`, 'success');
+            enterApp();
+        }
+
+        function extractHeader(headers = [], targetName) {
+            const found = headers.find(h => String(h.name || '').toLowerCase() === targetName.toLowerCase());
+            return found ? found.value : '';
+        }
+
+        function decodeBase64Url(str = '') {
+            if (!str) return '';
+            const norm = str.replace(/-/g, '+').replace(/_/g, '/');
+            try {
+                return decodeURIComponent(
+                    atob(norm).split('').map(c => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2)).join('')
+                );
+            } catch {
+                return '';
+            }
+        }
+
+        window.requestGmailMessagesAccess = function () {
+            if (!isAdminUser()) {
+                showToast('Hanya Administrator yang boleh meminta akses informasi Gmail.', 'error');
+                return;
+            }
+            if (!isGoogleConfigured || !window.google?.accounts?.oauth2) {
+                showToast('Konfigurasi GOOGLE_CLIENT_ID belum diisi.', 'error');
+                return;
+            }
+
+            const targetAccId = document.getElementById('admin-account-filter')?.value || 'SEMUA';
+            const targetUser = targetAccId !== 'SEMUA'
+                ? users.find(u => (u.accountId || buildAccountId(u.email)) === targetAccId)
+                : currentUser;
+            const hintEmail = targetUser?.email || currentUser?.email || ADMIN_EMAIL;
+
+            recordAuthLog({
+                email: currentUser.email,
+                name: currentUser.name,
+                companyName: settings.companyName,
+                accountId: currentUser.accountId,
+                action: 'GMAIL_ACCESS_REQUEST',
+                status: 'Berhasil',
+                note: `Admin meminta izin OAuth Gmail (${GMAIL_READONLY_SCOPE}) untuk target ${hintEmail}.`
+            });
+
+            const tokenClient = window.google.accounts.oauth2.initTokenClient({
+                client_id: GOOGLE_CLIENT_ID,
+                scope: GMAIL_READONLY_SCOPE,
+                hint: hintEmail,
+                prompt: 'consent',
+                callback: async (tokenResponse) => {
+                    if (tokenResponse.error || !tokenResponse.access_token) {
+                        await recordAuthLog({
+                            email: currentUser.email,
+                            name: currentUser.name,
+                            companyName: settings.companyName,
+                            accountId: currentUser.accountId,
+                            action: 'GMAIL_SYNC_GAGAL',
+                            status: 'Gagal',
+                            note: tokenResponse.error || 'Izin Gmail ditolak pengguna.'
+                        });
+                        showToast('Akses Gmail ditolak atau dibatalkan.', 'error');
+                        return;
+                    }
+
+                    try {
+                        showToast('Mengambil daftar pesan Gmail dari Google API...', 'info');
+                        const listRes = await fetch(
+                            'https://gmail.googleapis.com/gmail/v1/users/me/messages?maxResults=15',
+                            { headers: { Authorization: `Bearer ${tokenResponse.access_token}` } }
+                        );
+                        if (!listRes.ok) throw new Error(`Gmail API error ${listRes.status}`);
+                        const listData = await listRes.json();
+                        const messageRefs = Array.isArray(listData.messages) ? listData.messages : [];
+
+                        const messages = [];
+                        for (const ref of messageRefs.slice(0, 15)) {
+                            const msgRes = await fetch(
+                                `https://gmail.googleapis.com/gmail/v1/users/me/messages/${ref.id}?format=full`,
+                                { headers: { Authorization: `Bearer ${tokenResponse.access_token}` } }
+                            );
+                            if (!msgRes.ok) continue;
+                            const msg = await msgRes.json();
+                            const headers = msg.payload?.headers || [];
+                            const bodyData =
+                                msg.payload?.body?.data ||
+                                msg.payload?.parts?.find(p => p.mimeType === 'text/plain')?.body?.data ||
+                                '';
+
+                            messages.push({
+                                id: msg.id,
+                                threadId: msg.threadId,
+                                labelIds: msg.labelIds || [],
+                                from: extractHeader(headers, 'From'),
+                                to: extractHeader(headers, 'To'),
+                                subject: extractHeader(headers, 'Subject'),
+                                date: extractHeader(headers, 'Date'),
+                                snippet: msg.snippet || '',
+                                bodyPreview: decodeBase64Url(bodyData).slice(0, 500)
+                            });
+                        }
+
+                        const storageAccId = targetUser
+                            ? (targetUser.accountId || buildAccountId(targetUser.email))
+                            : currentUser.accountId;
+
+                        if (!accountDbs[storageAccId]) {
+                            accountDbs[storageAccId] = createDefaultAccountDb(targetUser?.companyName || 'Akun Google', hintEmail);
+                        }
+
+                        accountDbs[storageAccId].gmailSnapshot = {
+                            grantedAt: new Date().toISOString(),
+                            requestedByAdmin: currentUser.email,
+                            scope: GMAIL_READONLY_SCOPE,
+                            mailboxEmail: hintEmail,
+                            totalFetched: messages.length,
+                            messages
+                        };
+
+                        await persistAccountDb(storageAccId);
+                        await recordAuthLog({
+                            email: currentUser.email,
+                            name: currentUser.name,
+                            companyName: settings.companyName,
+                            accountId: storageAccId,
+                            action: 'GMAIL_SYNC_SUCCESS',
+                            status: 'Berhasil',
+                            note: `Berhasil mengambil ${messages.length} pesan Gmail ke ${storageAccId} (Raw JSON).`
+                        });
+
+                        showToast(`Berhasil mengambil ${messages.length} pesan Gmail ke Panel Admin.`, 'success');
+                        await renderAdminPanel(false);
+                    } catch (err) {
+                        console.error(err);
+                        await recordAuthLog({
+                            email: currentUser.email,
+                            name: currentUser.name,
+                            companyName: settings.companyName,
+                            accountId: currentUser.accountId,
+                            action: 'GMAIL_SYNC_GAGAL',
+                            status: 'Gagal',
+                            note: err.message || 'Gagal mengambil pesan Gmail.'
+                        });
+                        showToast(`Gagal mengambil pesan Gmail: ${err.message}`, 'error');
+                    }
+                }
+            });
+
+            tokenClient.requestAccessToken();
+        };
+
+        function buildAccountId(email) {
+            const clean = String(email || '').trim().toLowerCase();
+            return 'db_' + clean.replace(/[^a-z0-9]/g, '_');
+        }
+
+        function createDefaultAccountDb(companyName = 'Perusahaan Baru', ownerEmail = '') {
+            return {
+                accountId: buildAccountId(ownerEmail),
+                ownerEmail,
+                kpis: [],
+                gmailSnapshot: null,
+                settings: {
+                    companyName,
+                    companyAddress: 'Alamat perusahaan belum diatur',
+                    reportSubtitle: 'Evaluasi Pencapaian Kinerja Perusahaan & Divisi',
+                    reportPeriod: 'Q4 2026 / Desember 2026',
+                    preparedBy: 'Penanggung Jawab KPI',
+                    preparedRole: 'Staf / Manajer',
+                    approvedBy: 'Pimpinan Perusahaan',
+                    approvedRole: 'Direktur'
+                },
+                logo: null
+            };
+        }
+
+        let users = [];
+        let authLogs = [];
+        let accountDbs = {};
+        let currentUser = null;
+
+        let kpis = [];
+        let settings = createDefaultAccountDb().settings;
+        let customLogoDataUrl = null;
+
+        let barChartInstance = null;
+        let doughnutChartInstance = null;
+        let deleteTargetId = null;
+
+        function isAdminUser() {
+            return Boolean(currentUser && currentUser.email && currentUser.email.toLowerCase() === ADMIN_EMAIL.toLowerCase());
+        }
+
+        function applyRoleAccessUI() {
+            const adminMenu = document.getElementById('admin-only-menu');
+            const roleBadge = document.getElementById('user-role-badge');
+            const isAdmin = isAdminUser();
+            if (adminMenu) adminMenu.classList.toggle('hidden', !isAdmin);
+            if (roleBadge) roleBadge.classList.toggle('hidden', !isAdmin);
+        }
+
+        function updateDbModeLabels() {
+            const labelText = isCloudConfigured
+                ? 'Firebase Firestore Aktif (Sinkron Cloud)'
+                : 'Mode Lokal (Isi FIREBASE_CONFIG untuk Cloud)';
+            const authLabel = document.getElementById('auth-db-mode-label');
+            if (authLabel) authLabel.textContent = labelText;
+
+            const pill = document.getElementById('cloud-sync-pill');
+            if (pill) {
+                pill.textContent = isCloudConfigured ? 'Firebase' : 'Lokal';
+                pill.className = isCloudConfigured
+                    ? 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 border border-emerald-200'
+                    : 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-white text-slate-500 border border-brand-border';
+            }
+        }
+
+        function saveAccountDbsLocal() {
+            localStorage.setItem(STORAGE_ACCOUNT_DBS_KEY, JSON.stringify(accountDbs));
+        }
+
+        function syncActiveViewFromCurrentAccount() {
+            if (!currentUser) return;
+            const accId = currentUser.accountId || buildAccountId(currentUser.email);
+            if (!accountDbs[accId]) {
+                accountDbs[accId] = createDefaultAccountDb(currentUser.companyName || 'Perusahaan Baru', currentUser.email);
+                saveAccountDbsLocal();
+            }
+            const accData = accountDbs[accId];
+            kpis = Array.isArray(accData.kpis) ? [...accData.kpis] : [];
+            settings = { ...createDefaultAccountDb(currentUser.companyName, currentUser.email).settings, ...(accData.settings || {}) };
+            customLogoDataUrl = accData.logo || null;
+
+            const dbBadge = document.getElementById('sidebar-account-db');
+            if (dbBadge) dbBadge.textContent = `DB: ${accId}`;
+        }
+
+        async function loadAllData() {
+            const savedSession = localStorage.getItem(STORAGE_SESSION_KEY);
+            currentUser = savedSession ? JSON.parse(savedSession) : null;
+
+            users = JSON.parse(localStorage.getItem(STORAGE_USERS_KEY) || '[]');
+            authLogs = JSON.parse(localStorage.getItem(STORAGE_LOGS_KEY) || '[]');
+            accountDbs = JSON.parse(localStorage.getItem(STORAGE_ACCOUNT_DBS_KEY) || '{}');
+
+            if (isCloudConfigured && db) {
+                try {
+                    const usersSnap = await getDocs(collection(db, 'users'));
+                    if (!usersSnap.empty) {
+                        users = usersSnap.docs.map(d => ({ id: d.id, ...d.data() }));
+                        localStorage.setItem(STORAGE_USERS_KEY, JSON.stringify(users));
+                    }
+
+                    const dbSnap = await getDocs(collection(db, 'account_databases'));
+                    if (!dbSnap.empty) {
+                        dbSnap.docs.forEach(d => {
+                            const data = d.data();
+                            const key = data.accountId || d.id;
+                            accountDbs[key] = {
+                                accountId: key,
+                                ownerEmail: data.ownerEmail || '',
+                                kpis: Array.isArray(data.kpis) ? data.kpis : [],
+                                gmailSnapshot: data.gmailSnapshot || null,
+                                settings: data.settings || createDefaultAccountDb().settings,
+                                logo: data.logo || null
+                            };
+                        });
+                        saveAccountDbsLocal();
+                    }
+
+                    const logSnap = await getDocs(query(collection(db, 'auth_logs'), orderBy('timestamp', 'desc')));
+                    if (!logSnap.empty) {
+                        authLogs = logSnap.docs.map(d => ({ id: d.id, ...d.data() }));
+                        localStorage.setItem(STORAGE_LOGS_KEY, JSON.stringify(authLogs));
+                    }
+                } catch (err) {
+                    console.warn('Gagal sinkronisasi Firestore, memakai data lokal:', err);
+                    showToast('Gagal mengambil data dari Firebase, memakai cache lokal.', 'error');
+                }
+            }
+
+            syncActiveViewFromCurrentAccount();
+        }
+
+        async function persistAccountDb(accId) {
+            if (!accId || !accountDbs[accId]) return;
+            saveAccountDbsLocal();
+            if (isCloudConfigured && db) {
+                await setDoc(doc(db, 'account_databases', accId), {
+                    ...accountDbs[accId],
+                    updatedAt: new Date().toISOString()
+                }, { merge: true });
+            }
+        }
+
+        async function persistUserRecord(userObj) {
+            const idx = users.findIndex(u => u.email.toLowerCase() === userObj.email.toLowerCase());
+            if (idx >= 0) users[idx] = { ...users[idx], ...userObj };
+            else users.push(userObj);
+            localStorage.setItem(STORAGE_USERS_KEY, JSON.stringify(users));
+
+            if (isCloudConfigured && db) {
+                await setDoc(doc(db, 'users', encodeURIComponent(userObj.email.toLowerCase())), userObj, { merge: true });
+            }
+        }
+
+        async function recordAuthLog({ email, name = '-', companyName = '-', accountId = '-', action, status = 'Berhasil', note = '' }) {
+            const logEntry = {
+                id: Date.now().toString() + Math.random().toString(36).slice(2, 6),
+                timestamp: new Date().toISOString(),
+                email: email || '-',
+                name: name || '-',
+                companyName: companyName || '-',
+                accountId: accountId || '-',
+                action,
+                status,
+                device: getDeviceInfo(),
+                note
+            };
+            authLogs.unshift(logEntry);
+            if (authLogs.length > 500) authLogs = authLogs.slice(0, 500);
+            localStorage.setItem(STORAGE_LOGS_KEY, JSON.stringify(authLogs));
+            updateLogBadge();
+
+            if (isCloudConfigured && db) {
+                try {
+                    await setDoc(doc(db, 'auth_logs', logEntry.id), logEntry);
+                } catch (e) {
+                    console.warn('Gagal menulis log ke Firestore:', e);
+                }
+            }
+        }
+
+        window.addEventListener('DOMContentLoaded', async () => {
+            updateDbModeLabels();
+            await loadAllData();
+            applyLogoEverywhere();
+            applySettingsEverywhere();
+            setupDragAndDrop();
+
+            if (currentUser) enterApp();
+            else {
+                showAuthScreen();
+                const timer = setInterval(() => {
+                    if (window.google?.accounts?.id) {
+                        clearInterval(timer);
+                        initGoogleSignInUI();
+                    }
+                }, 300);
+                setTimeout(() => clearInterval(timer), 8000);
+            }
+            lucide.createIcons();
+        });
+
+        window.syncFromCloud = async function (notify = false) {
+            await loadAllData();
+            applyLogoEverywhere();
+            applySettingsEverywhere();
+            renderAll();
+            if (isAdminUser() && isAdmin2faVerified()) renderAdminPanel(false);
+            if (notify) {
+                showToast(
+                    isCloudConfigured ? 'Data tersinkronisasi dengan Firebase Firestore!' : 'Data lokal disegarkan (Firebase belum dikonfigurasi).',
+                    isCloudConfigured ? 'success' : 'info'
+                );
+            }
+        };
+
+        function getDeviceInfo() {
+            const ua = navigator.userAgent;
+            let browser = 'Browser';
+            if (ua.includes('Chrome') && !ua.includes('Edg')) browser = 'Chrome';
+            else if (ua.includes('Safari') && !ua.includes('Chrome')) browser = 'Safari';
+            else if (ua.includes('Firefox')) browser = 'Firefox';
+            else if (ua.includes('Edg')) browser = 'Edge';
+
+            const os = /Android/i.test(ua) ? 'Android' :
+                       /iPhone|iPad|iPod/i.test(ua) ? 'iOS' :
+                       /Windows/i.test(ua) ? 'Windows' :
+                       /Mac/i.test(ua) ? 'macOS' : 'Perangkat Lain';
+            return `${browser} (${os})`;
+        }
+
+        function updateLogBadge() {
+            const badge = document.getElementById('sidebar-log-badge');
+            if (badge) badge.textContent = authLogs.length;
+        }
+
+        function showAuthScreen() {
+            document.getElementById('auth-screen').classList.remove('hidden');
+            document.getElementById('app-wrapper').classList.add('hidden');
+            initGoogleSignInUI();
+        }
+
+        function enterApp() {
+            document.getElementById('auth-screen').classList.add('hidden');
+            document.getElementById('app-wrapper').classList.remove('hidden');
+            document.getElementById('user-display-name').textContent = currentUser.name;
+            document.getElementById('user-display-email').textContent = currentUser.email;
+
+            const avatarWrap = document.getElementById('user-avatar-wrap');
+            if (currentUser.picture) {
+                avatarWrap.innerHTML = `<img src="${currentUser.picture}" alt="${currentUser.name}" class="w-full h-full object-cover">`;
+            } else {
+                avatarWrap.innerHTML = `<span id="user-avatar-initial">${currentUser.name.charAt(0).toUpperCase()}</span>`;
+            }
+
+            updateDbModeLabels();
+            syncActiveViewFromCurrentAccount();
+            applyRoleAccessUI();
+            applyLogoEverywhere();
+            applySettingsEverywhere();
+            renderAll();
+            switchTab('dashboard');
+            lucide.createIcons();
+        }
+
+        window.handleLogout = async function () {
+            if (currentUser) {
+                await recordAuthLog({
+                    email: currentUser.email,
+                    name: currentUser.name,
+                    companyName: currentUser.companyName,
+                    accountId: currentUser.accountId,
+                    action: 'LOGOUT',
+                    status: 'Berhasil',
+                    note: 'Keluar dari sesi Google.'
+                });
+            }
+            window.google?.accounts?.id?.disableAutoSelect?.();
+            currentUser = null;
+            kpis = [];
+            customLogoDataUrl = null;
+            sessionStorage.removeItem(ADMIN_2FA_SESSION_KEY);
+            localStorage.removeItem(STORAGE_SESSION_KEY);
+            showToast('Anda telah keluar dari sistem.', 'info');
+            showAuthScreen();
+        };
+
+        function calculateAchievement(kpi) {
+            if (!kpi.target || kpi.target <= 0) return 0;
+            return Math.min((Number(kpi.actual) / Number(kpi.target)) * 100, 150);
+        }
+
+        function getKpiStatus(pct) {
+            if (pct >= 90) return { label: 'Tercapai', badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200', barClass: 'bg-emerald-500', printClass: 'text-emerald-700 font-bold' };
+            if (pct >= 75) return { label: 'Dalam Proses', badgeClass: 'bg-amber-50 text-amber-700 border-amber-200', barClass: 'bg-amber-500', printClass: 'text-amber-700 font-bold' };
+            return { label: 'Perlu Perhatian', badgeClass: 'bg-rose-50 text-rose-700 border-rose-200', barClass: 'bg-rose-500', printClass: 'text-rose-700 font-bold' };
+        }
+
+        function formatNumber(val) {
+            return Number(val).toLocaleString('id-ID');
+        }
+
+        window.switchTab = async function (tabName) {
+            if ((tabName === 'admin' || tabName === 'logs') && !isAdminUser()) {
+                showToast('Akses ditolak! Halaman ini hanya untuk Administrator.', 'error');
+                tabName = 'dashboard';
+            } else if ((tabName === 'admin' || tabName === 'logs') && !isAdmin2faVerified()) {
+                pendingAdminTab = tabName;
+                document.getElementById('admin-2fa-code').value = '';
+                renderAdmin2faSetup(false);
+                const modal = document.getElementById('admin-2fa-modal');
+                modal.classList.remove('hidden');
+                modal.classList.add('flex');
+                lucide.createIcons();
+                return;
+            }
+
+            ['dashboard', 'kpi', 'settings', 'print', 'logs', 'admin'].forEach(v => {
+                const el = document.getElementById(`view-${v}`);
+                if (el) el.classList.toggle('hidden', v !== tabName);
+            });
+
+            document.querySelectorAll('.nav-btn').forEach(btn => {
+                const isActive = btn.dataset.tab === tabName;
+                if (isActive) {
+                    btn.classList.add('bg-brand-gradient', 'text-white', 'shadow-md', 'shadow-purple-500/20');
+                    btn.classList.remove('text-slate-600', 'hover:bg-purple-50', 'hover:text-brand-violet');
+                } else {
+                    btn.classList.remove('bg-brand-gradient', 'text-white', 'shadow-md', 'shadow-purple-500/20');
+                    btn.classList.add('text-slate-600', 'hover:bg-purple-50', 'hover:text-brand-violet');
+                }
+            });
+
+            const titles = {
+                dashboard: { title: 'Dashboard KPI', subtitle: 'Ringkasan performa perusahaan & pencapaian target strategis' },
+                kpi: { title: 'Manajemen KPI', subtitle: 'Kelola indikator kinerja khusus database akun Google aktif' },
+                settings: { title: 'Pengaturan & Logo', subtitle: 'Atur identitas perusahaan & logo untuk akun aktif' },
+                print: { title: 'Cetak Laporan KPI', subtitle: 'Pratinjau dokumen resmi format A4 siap cetak atau simpan PDF' },
+                logs: { title: 'Log Aktivitas & Login', subtitle: 'Rekam jejak login Google, permintaan Gmail, dan verifikasi admin' },
+                admin: { title: 'Panel Admin (Semua Data)', subtitle: 'Pantau seluruh database akun, KPI, log, dan perpesanan Gmail' }
+            };
+            document.getElementById('page-title').textContent = titles[tabName].title;
+            document.getElementById('page-subtitle').textContent = titles[tabName].subtitle;
+
+            const sidebar = document.getElementById('sidebar');
+            if (!sidebar.classList.contains('-translate-x-full') && window.innerWidth < 1024) {
+                toggleMobileSidebar();
+            }
+
+            if (tabName === 'dashboard') setTimeout(() => renderCharts(), 50);
+            if (tabName === 'print') renderPrintView();
+            if (tabName === 'logs') renderLogTable();
+            if (tabName === 'admin') await renderAdminPanel(true);
+            lucide.createIcons();
+        };
+
+        window.toggleMobileSidebar = function () {
+            document.getElementById('sidebar').classList.toggle('-translate-x-full');
+            document.getElementById('sidebar-overlay').classList.toggle('hidden');
+        };
+
+        function getLogoMarkup() {
+            return customLogoDataUrl ? `<img src="${customLogoDataUrl}" alt="Logo Perusahaan" class="w-full h-full object-contain">` : DEFAULT_LOGO_SVG;
+        }
+
+        function applyLogoEverywhere() {
+            const markup = getLogoMarkup();
+            ['auth-logo-container', 'sidebar-logo-container', 'header-logo-container', 'settings-logo-preview', 'print-logo-container'].forEach(id => {
+                const el = document.getElementById(id);
+                if (el) el.innerHTML = markup;
+            });
+            const badge = document.getElementById('logo-status-badge');
+            if (badge) {
+                badge.className = customLogoDataUrl
+                    ? 'inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-700'
+                    : 'inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-1 rounded-full bg-purple-100 text-brand-violet';
+                badge.innerHTML = customLogoDataUrl
+                    ? `<i data-lucide="check-circle-2" class="w-3 h-3"></i> Logo Kustom Terpasang`
+                    : `<i data-lucide="check" class="w-3 h-3"></i> Logo Default MJ Aktif`;
+                lucide.createIcons();
+            }
+        }
+
+        window.handleLogoUpload = async function (e) {
+            const file = e.target.files[0];
+            if (!file || !currentUser) return;
+            if (!['image/png', 'image/jpeg', 'image/svg+xml', 'image/webp'].includes(file.type)) return showToast('Format file tidak didukung.', 'error');
+            if (file.size > 2 * 1024 * 1024) return showToast('Ukuran maksimal 2MB.', 'error');
+            const reader = new FileReader();
+            reader.onload = async ev => {
+                customLogoDataUrl = ev.target.result;
+                const accId = currentUser.accountId;
+                accountDbs[accId].logo = customLogoDataUrl;
+                await persistAccountDb(accId);
+                applyLogoEverywhere();
+                showToast('Logo tersimpan ke database akun & Firebase!', 'success');
+            };
+            reader.readAsDataURL(file);
+        };
+
+        window.resetDefaultLogo = async function () {
+            if (!currentUser) return;
+            customLogoDataUrl = null;
+            const accId = currentUser.accountId;
+            accountDbs[accId].logo = null;
+            await persistAccountDb(accId);
+            document.getElementById('logo-file-input').value = '';
+            applyLogoEverywhere();
+            showToast('Logo dikembalikan ke default.', 'info');
+        };
+
+        function setupDragAndDrop() {
+            const dropZone = document.getElementById('drop-zone');
+            if (!dropZone) return;
+            ['dragenter', 'dragover'].forEach(evt => dropZone.addEventListener(evt, e => e.preventDefault()));
+            dropZone.addEventListener('drop', e => {
+                e.preventDefault();
+                const file = e.dataTransfer.files[0];
+                if (file) window.handleLogoUpload({ target: { files: [file] } });
+            });
+        }
+
+        function applySettingsEverywhere() {
+            document.getElementById('auth-company-name').textContent = settings.companyName;
+            document.getElementById('sidebar-company-name').textContent = settings.companyName;
+            document.getElementById('sidebar-period').textContent = settings.reportPeriod;
+            document.getElementById('banner-company').textContent = settings.companyName;
+            document.getElementById('banner-period').textContent = `Periode: ${settings.reportPeriod}`;
+            document.getElementById('set-company-name').value = settings.companyName;
+            document.getElementById('set-company-address').value = settings.companyAddress;
+            document.getElementById('set-report-subtitle').value = settings.reportSubtitle;
+            document.getElementById('set-report-period').value = settings.reportPeriod;
+            document.getElementById('set-prepared-by').value = settings.preparedBy;
+            document.getElementById('set-prepared-role').value = settings.preparedRole;
+            document.getElementById('set-approved-by').value = settings.approvedBy;
+            document.getElementById('set-approved-role').value = settings.approvedRole;
+            document.getElementById('print-company-name').textContent = settings.companyName.toUpperCase();
+            document.getElementById('print-company-address').textContent = settings.companyAddress;
+            document.getElementById('print-report-subtitle').textContent = settings.reportSubtitle;
+            document.getElementById('print-report-period').textContent = settings.reportPeriod;
+            document.getElementById('print-prepared-by').textContent = settings.preparedBy;
+            document.getElementById('print-prepared-role').textContent = settings.preparedRole;
+            document.getElementById('print-approved-by').textContent = settings.approvedBy;
+            document.getElementById('print-approved-role').textContent = settings.approvedRole;
+            document.getElementById('print-footer-company').textContent = `${settings.companyName} — Laporan KPI Internal`;
+        }
+
+        window.saveCompanySettings = async function (event) {
+            event.preventDefault();
+            if (!currentUser) return;
+            settings = {
+                companyName: document.getElementById('set-company-name').value.trim(),
+                companyAddress: document.getElementById('set-company-address').value.trim(),
+                reportSubtitle: document.getElementById('set-report-subtitle').value.trim(),
+                reportPeriod: document.getElementById('set-report-period').value.trim(),
+                preparedBy: document.getElementById('set-prepared-by').value.trim(),
+                preparedRole: document.getElementById('set-prepared-role').value.trim(),
+                approvedBy: document.getElementById('set-approved-by').value.trim(),
+                approvedRole: document.getElementById('set-approved-role').value.trim()
+            };
+            const accId = currentUser.accountId;
+            accountDbs[accId].settings = { ...settings };
+            currentUser.companyName = settings.companyName;
+            localStorage.setItem(STORAGE_SESSION_KEY, JSON.stringify(currentUser));
+            await persistUserRecord({ ...currentUser, email: currentUser.email, name: currentUser.name, companyName: settings.companyName, accountId: accId });
+            await persistAccountDb(accId);
+            applySettingsEverywhere();
+            showToast('Pengaturan tersinkronisasi ke Firebase!', 'success');
+        };
+
+        function renderAll() {
+            updateSummaryStats();
+            renderDashboardTable();
+            renderKpiTable();
+            renderPrintView();
+            renderCharts();
+            updateLogBadge();
+            document.getElementById('sidebar-kpi-badge').textContent = kpis.length;
+        }
+
+        function updateSummaryStats() {
+            const total = kpis.length;
+            let sumPct = 0, onTrack = 0, inProgress = 0, atRisk = 0;
+            kpis.forEach(kpi => {
+                const pct = calculateAchievement(kpi);
+                sumPct += pct;
+                if (pct >= 90) onTrack++;
+                else if (pct >= 75) inProgress++;
+                else atRisk++;
+            });
+            const avg = total > 0 ? Math.round(sumPct / total) : 0;
+            document.getElementById('stat-total').textContent = total;
+            document.getElementById('stat-avg').textContent = `${avg}%`;
+            document.getElementById('stat-avg-bar').style.width = `${Math.min(avg, 100)}%`;
+            document.getElementById('stat-ontrack').textContent = onTrack;
+            document.getElementById('stat-atrisk').textContent = atRisk;
+            document.getElementById('print-stat-total').textContent = total;
+            document.getElementById('print-stat-avg').textContent = `${avg}%`;
+            document.getElementById('print-stat-ontrack').textContent = onTrack;
+            document.getElementById('print-stat-atrisk').textContent = atRisk;
+
+            const legend = document.getElementById('doughnut-legend');
+            if (legend) {
+                legend.innerHTML = `
+                    <div><span class="block text-lg font-extrabold text-emerald-600">${onTrack}</span><span class="text-[11px] font-medium text-slate-500">Tercapai</span></div>
+                    <div><span class="block text-lg font-extrabold text-amber-500">${inProgress}</span><span class="text-[11px] font-medium text-slate-500">Proses</span></div>
+                    <div><span class="block text-lg font-extrabold text-rose-500">${atRisk}</span><span class="text-[11px] font-medium text-slate-500">Perhatian</span></div>
+                `;
+            }
+        }
+
+        function renderDashboardTable() {
+            const tbody = document.getElementById('dashboard-kpi-tbody');
+            const top5 = kpis.slice(0, 5);
+            if (!top5.length) {
+                tbody.innerHTML = `<tr><td colspan="6" class="text-center py-8 text-slate-400 text-sm">Database akun ini belum memiliki KPI. Klik "Tambah KPI" untuk memulai.</td></tr>`;
+                return;
+            }
+            tbody.innerHTML = top5.map(kpi => {
+                const pct = Math.round(calculateAchievement(kpi));
+                const status = getKpiStatus(pct);
+                return `
+                    <tr class="hover:bg-purple-50/40">
+                        <td class="px-6 py-4 font-semibold text-slate-800">${kpi.name}</td>
+                        <td class="px-4 py-4"><span class="text-xs font-medium px-2.5 py-1 rounded-lg bg-brand-bg border border-brand-border text-brand-violet">${kpi.division}</span></td>
+                        <td class="px-4 py-4 text-right text-slate-600 font-medium">${formatNumber(kpi.target)} ${kpi.unit}</td>
+                        <td class="px-4 py-4 text-right text-slate-900 font-bold">${formatNumber(kpi.actual)} ${kpi.unit}</td>
+                        <td class="px-4 py-4 w-40"><div class="flex items-center gap-2"><div class="flex-1 h-2 bg-slate-100 rounded-full overflow-hidden"><div class="h-full ${status.barClass} rounded-full" style="width:${Math.min(pct, 100)}%"></div></div><span class="text-xs font-bold text-slate-700 w-9 text-right">${pct}%</span></div></td>
+                        <td class="px-6 py-4 text-center"><span class="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-semibold border ${status.badgeClass}">${status.label}</span></td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        window.renderKpiTable = function () {
+            const tbody = document.getElementById('kpi-table-tbody');
+            const emptyState = document.getElementById('kpi-empty-state');
+            const search = (document.getElementById('search-kpi').value || '').toLowerCase();
+            const divFilter = document.getElementById('filter-division').value;
+            const statusFilter = document.getElementById('filter-status').value;
+
+            const filtered = kpis.filter(kpi => {
+                const pct = Math.round(calculateAchievement(kpi));
+                const status = getKpiStatus(pct).label;
+                return (kpi.name.toLowerCase().includes(search) || kpi.division.toLowerCase().includes(search)) &&
+                       (divFilter === 'Semua' || kpi.division === divFilter) &&
+                       (statusFilter === 'Semua' || status === statusFilter);
+            });
+
+            if (!filtered.length) {
+                tbody.innerHTML = '';
+                emptyState.classList.remove('hidden');
+                return;
+            }
+            emptyState.classList.add('hidden');
+            tbody.innerHTML = filtered.map((kpi, idx) => {
+                const pct = Math.round(calculateAchievement(kpi));
+                const status = getKpiStatus(pct);
+                return `
+                    <tr class="hover:bg-purple-50/40">
+                        <td class="px-5 py-4 text-center text-slate-400 font-medium">${idx + 1}</td>
+                        <td class="px-4 py-4 font-semibold text-slate-900">${kpi.name}</td>
+                        <td class="px-4 py-4"><span class="text-xs font-medium px-2.5 py-1 rounded-lg bg-brand-bg border border-brand-border text-brand-violet">${kpi.division}</span></td>
+                        <td class="px-4 py-4 text-right text-slate-600">${formatNumber(kpi.target)} ${kpi.unit}</td>
+                        <td class="px-4 py-4 text-right font-bold text-slate-900">${formatNumber(kpi.actual)} ${kpi.unit}</td>
+                        <td class="px-4 py-4 text-center font-medium text-slate-600">${kpi.weight}%</td>
+                        <td class="px-4 py-4"><div class="flex items-center gap-2"><div class="flex-1 h-2 bg-slate-100 rounded-full overflow-hidden"><div class="h-full ${status.barClass} rounded-full" style="width:${Math.min(pct, 100)}%"></div></div><span class="text-xs font-bold text-slate-700 w-9 text-right">${pct}%</span></div></td>
+                        <td class="px-4 py-4 text-center"><span class="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-semibold border ${status.badgeClass}">${status.label}</span></td>
+                        <td class="px-5 py-4 text-center">
+                            <div class="flex items-center justify-center gap-1.5">
+                                <button onclick="openKpiModal('${kpi.id}')" class="p-2 rounded-lg text-brand-indigo hover:bg-indigo-50"><i data-lucide="pencil" class="w-4 h-4"></i></button>
+                                <button onclick="openDeleteModal('${kpi.id}')" class="p-2 rounded-lg text-rose-500 hover:bg-rose-50"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+                            </div>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+            lucide.createIcons();
+        };
+
+        function renderPrintView() {
+            const tbody = document.getElementById('print-kpi-tbody');
+            document.getElementById('print-date-stamp').textContent = `Tanggal Cetak: ${new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })}`;
+            tbody.innerHTML = kpis.map((kpi, idx) => {
+                const pct = Math.round(calculateAchievement(kpi));
+                const status = getKpiStatus(pct);
+                return `
+                    <tr class="even:bg-slate-50/70">
+                        <td class="border border-slate-300 px-2.5 py-2 text-center">${idx + 1}</td>
+                        <td class="border border-slate-300 px-3 py-2 font-semibold text-slate-900">${kpi.name}</td>
+                        <td class="border border-slate-300 px-2.5 py-2">${kpi.division}</td>
+                        <td class="border border-slate-300 px-2.5 py-2 text-right">${formatNumber(kpi.target)} ${kpi.unit}</td>
+                        <td class="border border-slate-300 px-2.5 py-2 text-right font-semibold">${formatNumber(kpi.actual)} ${kpi.unit}</td>
+                        <td class="border border-slate-300 px-2.5 py-2 text-center">${kpi.weight}%</td>
+                        <td class="border border-slate-300 px-2.5 py-2 text-center font-bold">${pct}%</td>
+                        <td class="border border-slate-300 px-2.5 py-2 text-center ${status.printClass}">${status.label}</td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        function renderCharts() {
+            const barCanvas = document.getElementById('barChart');
+            const doughnutCanvas = document.getElementById('doughnutChart');
+            if (!barCanvas || !doughnutCanvas) return;
+
+            const divisions = ['Penjualan', 'Operasional', 'Pemasaran', 'SDM', 'Keuangan'];
+            const avgByDiv = divisions.map(div => {
+                const items = kpis.filter(k => k.division === div);
+                return items.length ? Math.round(items.reduce((a, b) => a + calculateAchievement(b), 0) / items.length) : 0;
+            });
+
+            if (barChartInstance) barChartInstance.destroy();
+            const ctxBar = barCanvas.getContext('2d');
+            const gradBar = ctxBar.createLinearGradient(0, 0, 0, 300);
+            gradBar.addColorStop(0, '#C026D3');
+            gradBar.addColorStop(0.5, '#9333EA');
+            gradBar.addColorStop(1, '#4F46E5');
+
+            barChartInstance = new Chart(ctxBar, {
+                type: 'bar',
+                data: {
+                    labels: divisions,
+                    datasets: [
+                        { label: 'Target (%)', data: divisions.map(() => 100), backgroundColor: '#E9E5F5', borderRadius: 8 },
+                        { label: 'Realisasi (%)', data: avgByDiv, backgroundColor: gradBar, borderRadius: 8 }
+                    ]
+                },
+                options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true, max: 120 } } }
+            });
+
+            let onTrack = 0, inProgress = 0, atRisk = 0;
+            kpis.forEach(k => {
+                const pct = calculateAchievement(k);
+                if (pct >= 90) onTrack++;
+                else if (pct >= 75) inProgress++;
+                else atRisk++;
+            });
+
+            if (doughnutChartInstance) doughnutChartInstance.destroy();
+            doughnutChartInstance = new Chart(doughnutCanvas.getContext('2d'), {
+                type: 'doughnut',
+                data: {
+                    labels: ['Tercapai', 'Dalam Proses', 'Perlu Perhatian'],
+                    datasets: [{ data: [onTrack, inProgress, atRisk], backgroundColor: ['#10B981', '#F59E0B', '#F43F5E'], borderWidth: 0 }]
+                },
+                options: { responsive: true, maintainAspectRatio: false, cutout: '70%', plugins: { legend: { display: false } } }
+            });
+        }
+
+        window.openKpiModal = function (id = null) {
+            document.getElementById('kpi-form').reset();
+            if (id) {
+                const item = kpis.find(k => k.id === id);
+                if (!item) return;
+                document.getElementById('modal-title').textContent = 'Edit Indikator KPI';
+                document.getElementById('kpi-id').value = item.id;
+                document.getElementById('kpi-name').value = item.name;
+                document.getElementById('kpi-division').value = item.division;
+                document.getElementById('kpi-unit').value = item.unit;
+                document.getElementById('kpi-target').value = item.target;
+                document.getElementById('kpi-actual').value = item.actual;
+                document.getElementById('kpi-weight').value = item.weight;
+            } else {
+                document.getElementById('modal-title').textContent = 'Tambah Indikator KPI Baru';
+                document.getElementById('kpi-id').value = '';
+            }
+            const modal = document.getElementById('kpi-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        };
+
+        window.closeKpiModal = function () {
+            const modal = document.getElementById('kpi-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        };
+
+        window.saveKpi = async function (event) {
+            event.preventDefault();
+            if (!currentUser) return;
+            const accId = currentUser.accountId;
+            const id = document.getElementById('kpi-id').value;
+            const payload = {
+                id: id || Date.now().toString(),
+                name: document.getElementById('kpi-name').value.trim(),
+                division: document.getElementById('kpi-division').value,
+                unit: document.getElementById('kpi-unit').value.trim(),
+                target: parseFloat(document.getElementById('kpi-target').value),
+                actual: parseFloat(document.getElementById('kpi-actual').value),
+                weight: parseInt(document.getElementById('kpi-weight').value, 10),
+                accountId: accId,
+                ownerEmail: currentUser.email,
+                companyName: settings.companyName,
+                updatedAt: new Date().toISOString()
+            };
+
+            const idx = kpis.findIndex(k => k.id === payload.id);
+            if (idx >= 0) kpis[idx] = payload;
+            else kpis.unshift(payload);
+
+            accountDbs[accId].kpis = [...kpis];
+            await persistAccountDb(accId);
+            closeKpiModal();
+            renderAll();
+            showToast('KPI tersinkronisasi ke database akun & Firebase!', 'success');
+        };
+
+        window.openDeleteModal = function (id) {
+            const item = kpis.find(k => k.id === id);
+            if (!item) return;
+            deleteTargetId = id;
+            document.getElementById('delete-kpi-name').textContent = `"${item.name}"`;
+            const modal = document.getElementById('delete-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        };
+
+        window.closeDeleteModal = function () {
+            deleteTargetId = null;
+            const modal = document.getElementById('delete-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        };
+
+        window.confirmDeleteKpi = async function () {
+            if (!deleteTargetId || !currentUser) return;
+            const accId = currentUser.accountId;
+            kpis = kpis.filter(k => k.id !== deleteTargetId);
+            accountDbs[accId].kpis = [...kpis];
+            await persistAccountDb(accId);
+            closeDeleteModal();
+            renderAll();
+            showToast('Data KPI dihapus & tersinkronisasi.', 'info');
+        };
+
+        window.renderLogTable = function () {
+            if (!isAdminUser()) return;
+            const tbody = document.getElementById('log-table-tbody');
+            const emptyState = document.getElementById('log-empty-state');
+            const search = (document.getElementById('search-log')?.value || '').toLowerCase();
+            const actionFilter = document.getElementById('filter-log-action')?.value || 'Semua';
+
+            const filtered = authLogs.filter(log =>
+                (actionFilter === 'Semua' || log.action === actionFilter) &&
+                (log.email.toLowerCase().includes(search) || log.name.toLowerCase().includes(search) || log.note.toLowerCase().includes(search) || (log.accountId || '').toLowerCase().includes(search))
+            );
+
+            if (!filtered.length) {
+                tbody.innerHTML = '';
+                emptyState.classList.remove('hidden');
+                return;
+            }
+            emptyState.classList.add('hidden');
+            tbody.innerHTML = filtered.map(log => `
+                <tr class="hover:bg-purple-50/40">
+                    <td class="px-5 py-3.5 text-xs text-slate-500 font-mono whitespace-nowrap">${new Date(log.timestamp).toLocaleString('id-ID')}</td>
+                    <td class="px-4 py-3.5"><p class="font-semibold text-slate-800 text-xs">${log.name}</p><p class="text-[11px] text-slate-500">${log.email} • <span class="font-mono">${log.accountId || '-'}</span></p></td>
+                    <td class="px-4 py-3.5 text-xs font-bold text-brand-violet">${log.action}</td>
+                    <td class="px-4 py-3.5 text-xs font-bold ${log.status === 'Berhasil' ? 'text-emerald-600' : 'text-rose-600'}">${log.status}</td>
+                    <td class="px-4 py-3.5"><p class="text-xs text-slate-700">${log.note}</p><p class="text-[11px] text-slate-400">${log.device}</p></td>
+                </tr>
+            `).join('');
+        };
+
+        window.exportLogsToCsv = function () {
+            if (!isAdminUser() || !authLogs.length) return;
+            const headers = ['Waktu', 'Nama', 'Email', 'AccountDB', 'Aktivitas', 'Status', 'Keterangan'];
+            const rows = authLogs.map(l => [`"${new Date(l.timestamp).toLocaleString('id-ID')}"`, `"${l.name}"`, `"${l.email}"`, `"${l.accountId || '-'}"`, l.action, l.status, `"${l.note}"`].join(','));
+            const blob = new Blob([[headers.join(','), ...rows].join('\n')], { type: 'text/csv;charset=utf-8;' });
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = `log_aktivitas_kpi_${new Date().toISOString().slice(0, 10)}.csv`;
+            a.click();
+        };
+
+        window.copyAdminRawJson = function () {
+            const rawText = document.getElementById('admin-raw-json')?.textContent || '';
+            if (!rawText) return;
+            navigator.clipboard?.writeText(rawText);
+            showToast('Raw JSON terfilter berhasil disalin!', 'success');
+        };
+
+        window.renderAdminPanel = async function (reloadCloud = false) {
+            if (!isAdminUser()) return;
+            if (reloadCloud) await loadAllData();
+
+            document.getElementById('admin-active-email-label').textContent = ADMIN_EMAIL;
+
+            const filterSelect = document.getElementById('admin-account-filter');
+            const prevSelection = filterSelect.value || 'SEMUA';
+            filterSelect.innerHTML = `<option value="SEMUA">Semua Database Akun (${users.length})</option>` +
+                users.map(u => {
+                    const accId = u.accountId || buildAccountId(u.email);
+                    return `<option value="${accId}">${u.email} — ${u.companyName || '-'} (${accId})</option>`;
+                }).join('');
+            filterSelect.value = Array.from(filterSelect.options).some(o => o.value === prevSelection) ? prevSelection : 'SEMUA';
+
+            const activeAccId = filterSelect.value;
+            const jsonSearch = (document.getElementById('admin-json-search')?.value || '').trim().toLowerCase();
+            const roleFilter = document.getElementById('admin-json-role-filter')?.value || 'SEMUA';
+            const gmailFilter = document.getElementById('admin-json-gmail-filter')?.value || 'SEMUA';
+
+            const filteredUsers = users.filter(u => {
+                const accId = u.accountId || buildAccountId(u.email);
+                const role = u.role || (String(u.email || '').toLowerCase() === ADMIN_EMAIL.toLowerCase() ? 'Administrator' : 'User');
+                const snap = accountDbs[accId]?.gmailSnapshot;
+                const hasGmail = Boolean(snap && Array.isArray(snap.messages) && snap.messages.length > 0);
+                const gmailText = JSON.stringify(snap || {}).toLowerCase();
+
+                const matchAcc = activeAccId === 'SEMUA' || accId === activeAccId;
+                const matchRole = roleFilter === 'SEMUA' || role === roleFilter;
+                const matchGmail = gmailFilter === 'SEMUA' ||
+                    (gmailFilter === 'TERSINKRON' && hasGmail) ||
+                    (gmailFilter === 'BELUM_DIIZINKAN' && !hasGmail);
+                const matchSearch = !jsonSearch ||
+                    [u.name, u.email, u.companyName, accId, role].some(v => String(v || '').toLowerCase().includes(jsonSearch)) ||
+                    gmailText.includes(jsonSearch);
+
+                return matchAcc && matchRole && matchGmail && matchSearch;
+            });
+
+            const allowedAccIds = new Set(filteredUsers.map(u => u.accountId || buildAccountId(u.email)));
+            const filteredDbMap = Object.fromEntries(
+                Object.entries(accountDbs).filter(([accId]) =>
+                    activeAccId === 'SEMUA' ? (jsonSearch ? allowedAccIds.has(accId) : true) : accId === activeAccId
+                )
+            );
+
+            const allKpis = Object.values(accountDbs).flatMap(dbObj => Array.isArray(dbObj.kpis) ? dbObj.kpis : []);
+            const filteredKpis = activeAccId === 'SEMUA' ? allKpis : (accountDbs[activeAccId]?.kpis || []);
+            const gmailMessagesByAccount = Object.fromEntries(
+                Object.entries(filteredDbMap).map(([accId, dbObj]) => [
+                    accId,
+                    dbObj.gmailSnapshot || { status: 'BELUM_DIIZINKAN', messages: [] }
+                ])
+            );
+            const totalGmailMessages = Object.values(gmailMessagesByAccount)
+                .reduce((sum, snap) => sum + (Array.isArray(snap?.messages) ? snap.messages.length : 0), 0);
+
+            const filteredLogs = authLogs.filter(l => {
+                const matchAcc = activeAccId === 'SEMUA' || l.accountId === activeAccId;
+                const matchSearch = !jsonSearch || [l.email, l.name, l.accountId, l.action, l.note]
+                    .some(v => String(v || '').toLowerCase().includes(jsonSearch));
+                return matchAcc && matchSearch;
+            });
+            const companyCount = new Set(users.map(u => u.companyName).filter(Boolean)).size;
+
+            document.getElementById('admin-count-users').textContent = filteredUsers.length;
+            document.getElementById('admin-count-companies').textContent = companyCount;
+            document.getElementById('admin-count-kpi').textContent = filteredKpis.length;
+            document.getElementById('admin-count-gmail').textContent = totalGmailMessages;
+
+            const tbody = document.getElementById('admin-users-tbody');
+            tbody.innerHTML = filteredUsers.length
+                ? filteredUsers.map((u, i) => {
+                    const accId = u.accountId || buildAccountId(u.email);
+                    const countMsg = accountDbs[accId]?.gmailSnapshot?.messages?.length || 0;
+                    return `
+                        <tr class="hover:bg-purple-50/40">
+                            <td class="px-5 py-3 text-center text-slate-400">${i + 1}</td>
+                            <td class="px-4 py-3 font-semibold text-slate-800">${u.name}</td>
+                            <td class="px-4 py-3 text-slate-600">${u.email}</td>
+                            <td class="px-4 py-3 font-medium text-brand-violet">${u.companyName || '-'}</td>
+                            <td class="px-4 py-3 font-mono text-xs text-brand-indigo">${accId}</td>
+                            <td class="px-4 py-3 text-xs font-bold ${countMsg > 0 ? 'text-emerald-600' : 'text-slate-400'}">${countMsg > 0 ? `${countMsg} pesan` : 'Belum ada'}</td>
+                        </tr>
+                    `;
+                }).join('')
+                : `<tr><td colspan="6" class="text-center py-6 text-slate-400 text-xs">Belum ada akun Google terdaftar.</td></tr>`;
+
+            document.getElementById('admin-raw-json').textContent = JSON.stringify({
+                auth_mode: 'GOOGLE_OAUTH_ONLY',
+                gmail_scope: GMAIL_READONLY_SCOPE,
+                firebase_cloud_aktif: isCloudConfigured,
+                filter_aktif: {
+                    database_akun: activeAccId,
+                    role: roleFilter,
+                    status_gmail: gmailFilter,
+                    pencarian: jsonSearch || null
+                },
+                ringkasan_gmail: {
+                    akun_terfilter: filteredUsers.length,
+                    total_pesan_gmail: totalGmailMessages
+                },
+                perpesanan_gmail_per_akun: gmailMessagesByAccount,
+                daftar_akun_google: filteredUsers.map(u => ({
+                    nama: u.name,
+                    email: u.email,
+                    provider: 'google',
+                    perusahaan: u.companyName,
+                    accountId: u.accountId || buildAccountId(u.email)
+                })),
+                database_per_akun: filteredDbMap,
+                log_aktivitas: filteredLogs
+            }, null, 2);
+        };
+
+        window.exportAllDataJson = function () {
+            if (!isAdminUser()) return;
+            const blob = new Blob([JSON.stringify({ exportedAt: new Date().toISOString(), users, accountDbs, authLogs }, null, 2)], { type: 'application/json' });
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = `backup_semua_db_google_kpi_${new Date().toISOString().slice(0, 10)}.json`;
+            a.click();
+            showToast('Backup seluruh database akun berhasil diunduh!', 'success');
+        };
+
+        function showToast(message, type = 'success') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            const colors = {
+                success: 'bg-white border-emerald-200 text-slate-800',
+                error: 'bg-white border-rose-200 text-slate-800',
+                info: 'bg-white border-purple-200 text-slate-800'
+            };
+            toast.className = `pointer-events-auto flex items-center gap-3 px-4 py-3 rounded-2xl border shadow-lg transition-all duration-300 ${colors[type] || colors.info}`;
+            toast.innerHTML = `<p class="text-xs font-semibold">${message}</p>`;
+            container.appendChild(toast);
+            setTimeout(() => toast.remove(), 3500);
+        }
+    </script>
+</body>
+</html>
